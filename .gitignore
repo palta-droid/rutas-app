@@ -14,7 +14,7 @@
 !.env.example
 
 # Tauri
-/src-tauri/gen
+/src-tauri/gen/schemas
 
 # Editores y sistema
 .DS_Store
@@ -27,3 +27,9 @@
 *.sqlite
 *.sqlite3
 *.db
+
+# Firma Android (nunca versionar el keystore ni sus contraseñas)
+*.jks
+*.keystore
+keystore.properties
+!keystore.properties.example

@@ -14,6 +14,15 @@ pub struct EstadoBd {
     pub vehiculos_activos: i64,
 }
 
+/// Plataforma de compilación: `linux`, `windows`, `macos`, `android` o `ios`.
+///
+/// La UI la usa para decidir entre el diálogo de guardar (escritorio) y la hoja
+/// de compartir (móvil).
+#[tauri::command]
+pub fn plataforma() -> &'static str {
+    std::env::consts::OS
+}
+
 /// Informa el estado de la base de datos. La UI lo usa para confirmar que la
 /// persistencia quedó lista al arrancar.
 #[tauri::command]

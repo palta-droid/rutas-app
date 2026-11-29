@@ -1,10 +1,14 @@
 <script lang="ts">
+  import { onMount } from 'svelte'
   import { save } from '@tauri-apps/plugin-dialog'
+  import { shareFile } from '@choochmeque/tauri-plugin-sharekit-api'
+  import { esMovil } from './dispositivo'
   import { pesos, numero } from './formato'
   import {
     enTauri,
     exportarCsv,
     exportarPdf,
+    plataforma,
     reporte,
     type ErrorValidacion,
     type Reporte,
@@ -35,6 +39,9 @@
   let error = $state('')
   let mensaje = $state('')
   let exportando = $state<'csv' | 'pdf' | null>(null)
+  // En Android/iOS no hay diálogo de guardar: se usa la hoja de compartir.
+  let esDispositivo = $state(false)
+  let plataformaLista = $state(!hayBackend)
 
   // Descarta respuestas viejas al cambiar de período rápido.
   let peticion = 0
@@ -74,6 +81,18 @@
     desde = iso(ahora.getFullYear() - 1, 1, 1)
     hasta = iso(ahora.getFullYear() - 1, 12, 31)
   }
+
+  onMount(async () => {
+    if (!hayBackend) return
+    try {
+      const os = await plataforma()
+      esDispositivo = os === 'android' || os === 'ios'
+    } catch {
+      // Si falla asumimos escritorio: el diálogo de guardar es el flujo seguro.
+    } finally {
+      plataformaLista = true
+    }
+  })
 
   function mensajeDe(e: unknown): string {
     return Array.isArray(e)
@@ -116,8 +135,35 @@
     const desdeArg = desde || null
     const hastaArg = hasta || null
     const nombre = `rutas-${desdeArg ?? 'inicio'}-${hastaArg ?? 'hoy'}`
+    const filtro = {
+      desde: desdeArg,
+      hasta: hastaArg,
+      texto: null,
+      limite: null,
+      desplazamiento: null,
+    }
 
     try {
+      exportando = formato
+      mensaje = ''
+      error = ''
+
+      if (esDispositivo) {
+        const resultado =
+          formato === 'csv'
+            ? await exportarCsv(filtro, null, `${nombre}.csv`)
+            : await exportarPdf(desdeArg, hastaArg, null, `${nombre}.pdf`)
+
+        await shareFile(`file://${encodeURI(resultado.ruta)}`, {
+          mimeType: formato === 'csv' ? 'text/csv' : 'application/pdf',
+          title: `${nombre}.${formato}`,
+        })
+
+        const cantidad = resultado.viajes === 1 ? 'viaje' : 'viajes'
+        mensaje = `Se preparó el ${formato.toUpperCase()} con ${resultado.viajes} ${cantidad} para compartir.`
+        return
+      }
+
       const ruta = await save({
         title: formato === 'csv' ? 'Guardar historial en CSV' : 'Guardar reporte en PDF',
         defaultPath: `${nombre}.${formato}`,
@@ -130,23 +176,13 @@
       })
       if (!ruta) return
 
-      exportando = formato
-      mensaje = ''
-      const viajes =
+      const resultado =
         formato === 'csv'
-          ? await exportarCsv(
-              {
-                desde: desdeArg,
-                hasta: hastaArg,
-                texto: null,
-                limite: null,
-                desplazamiento: null,
-              },
-              ruta,
-            )
-          : await exportarPdf(desdeArg, hastaArg, ruta)
+          ? await exportarCsv(filtro, ruta, `${nombre}.csv`)
+          : await exportarPdf(desdeArg, hastaArg, ruta, `${nombre}.pdf`)
 
-      mensaje = `Se exportaron ${viajes} ${viajes === 1 ? 'viaje' : 'viajes'} a ${ruta}`
+      const cantidad = resultado.viajes === 1 ? 'viaje' : 'viajes'
+      mensaje = `Se exportaron ${resultado.viajes} ${cantidad} a ${resultado.ruta}`
     } catch (e) {
       mensaje = ''
       error = mensajeDe(e)
@@ -226,6 +262,24 @@
       <div><dt>Promedio por viaje</dt><dd>{pesos(total.promedio_por_viaje)}</dd></div>
     </dl>
 
+    {#if $esMovil}
+      <div class="meses-movil">
+        {#each meses as mes (mes.periodo)}
+          <article class="mes-card">
+            <header class="mes-cabecera">
+              <strong>{etiquetaPeriodo(mes.periodo)}</strong>
+              <strong class="mes-monto">{pesos(mes.facturado)}</strong>
+            </header>
+            <dl class="mes-datos">
+              <div><dt>Viajes</dt><dd>{mes.viajes}</dd></div>
+              <div><dt>Km</dt><dd>{numero(mes.distancia_km, 1)}</dd></div>
+              <div><dt>Costo</dt><dd>{pesos(mes.costo_total)}</dd></div>
+              <div><dt>Ganancia</dt><dd>{pesos(mes.ganancia)}</dd></div>
+            </dl>
+          </article>
+        {/each}
+      </div>
+    {:else}
     <div class="tabla-envoltura">
       <table>
         <thead>
@@ -252,6 +306,7 @@
         </tbody>
       </table>
     </div>
+    {/if}
   {:else if hayBackend && !cargando && !rangoInvertido && !error}
     <div class="vacio">
       <p><strong>Sin viajes en el período.</strong> Prueba con otro rango de fechas.</p>
@@ -273,18 +328,18 @@
       <button
         class="secundario"
         type="button"
-        disabled={!hayBackend || !total || total.viajes === 0 || exportando !== null}
+        disabled={!hayBackend || !plataformaLista || !total || total.viajes === 0 || exportando !== null}
         onclick={() => exportar('csv')}
       >
-        {exportando === 'csv' ? 'Exportando…' : 'Exportar CSV'}
+        {exportando === 'csv' ? 'Preparando…' : esDispositivo ? 'Compartir CSV' : 'Exportar CSV'}
       </button>
       <button
         class="primario"
         type="button"
-        disabled={!hayBackend || !total || total.viajes === 0 || exportando !== null}
+        disabled={!hayBackend || !plataformaLista || !total || total.viajes === 0 || exportando !== null}
         onclick={() => exportar('pdf')}
       >
-        {exportando === 'pdf' ? 'Generando…' : 'Exportar PDF'}
+        {exportando === 'pdf' ? 'Generando…' : esDispositivo ? 'Compartir PDF' : 'Exportar PDF'}
       </button>
     </div>
   </footer>
@@ -440,7 +495,7 @@
 
   .tarjetas {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
     gap: 0.8rem;
     margin-bottom: 1rem;
   }
@@ -500,6 +555,65 @@
 
   .derivados dd {
     margin: 0;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .meses-movil {
+    display: grid;
+    gap: 0.7rem;
+  }
+
+  .mes-card {
+    display: grid;
+    gap: 0.55rem;
+    background: #fff;
+    border: 1px solid var(--borde);
+    border-radius: 12px;
+    padding: 0.8rem 0.9rem;
+  }
+
+  .mes-cabecera {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .mes-cabecera strong {
+    font-size: 0.96rem;
+    text-transform: capitalize;
+  }
+
+  .mes-monto {
+    font-size: 1.04rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .mes-datos {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.4rem;
+    margin: 0;
+  }
+
+  .mes-datos div {
+    display: grid;
+    gap: 0.05rem;
+  }
+
+  .mes-datos dt {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--texto-suave);
+    font-weight: 600;
+  }
+
+  .mes-datos dd {
+    margin: 0;
+    font-size: 0.86rem;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
@@ -606,5 +720,32 @@
   .botones {
     display: flex;
     gap: 0.5rem;
+  }
+  @media (max-width: 560px) {
+    .filtros {
+      grid-template-columns: 1fr;
+    }
+
+    .presets {
+      justify-content: flex-start;
+    }
+
+    .tarjetas {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .exportar {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .botones {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+    }
+
+    .botones button {
+      width: 100%;
+    }
   }
 </style>

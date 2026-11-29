@@ -1,21 +1,19 @@
 <script lang="ts">
   import { onMount } from 'svelte'
+  import { get } from 'svelte/store'
+  import { exit, onBackButtonPress } from '@tauri-apps/api/app'
   import { enTauri, ping, type Salud } from './lib/ipc'
+  import { menuMovilAbierto } from './lib/menuMovil'
   import Calculadora from './lib/Calculadora.svelte'
   import Configuracion from './lib/Configuracion.svelte'
   import Historial from './lib/Historial.svelte'
+  import NavegacionMovil from './lib/NavegacionMovil.svelte'
   import Panel from './lib/Panel.svelte'
   import Reportes from './lib/Reportes.svelte'
   import Vehiculos from './lib/Vehiculos.svelte'
+  import type { EstadoApp, Vista } from './lib/vistas'
 
-  type Estado = 'cargando' | 'ok' | 'error' | 'navegador'
-  type Vista =
-    | 'panel'
-    | 'calculadora'
-    | 'historial'
-    | 'vehiculos'
-    | 'reportes'
-    | 'configuracion'
+  type Estado = EstadoApp
 
   let vista = $state<Vista>('panel')
   let estado = $state<Estado>('cargando')
@@ -61,6 +59,7 @@
   }
 
   function navegar(destino: Vista) {
+    menuMovilAbierto.set(false)
     vista = destino
   }
 
@@ -74,6 +73,44 @@
       estado = 'ok'
     } catch {
       estado = 'error'
+    }
+  })
+
+  // Botón/gesto atrás de Android: primero cierra la hoja "Más", luego vuelve al
+  // panel y, en el panel, sale de la app.
+  onMount(() => {
+    if (!enTauri()) return
+
+    let quitar: (() => Promise<void>) | undefined
+
+    void onBackButtonPress(async ({ canGoBack }) => {
+      if (get(menuMovilAbierto)) {
+        menuMovilAbierto.set(false)
+        return
+      }
+      if (vista !== 'panel') {
+        vista = 'panel'
+        return
+      }
+      if (canGoBack) {
+        window.history.back()
+        return
+      }
+      try {
+        await exit(0)
+      } catch {
+        // Sin permiso de salir: dejamos que el sistema decida.
+      }
+    })
+      .then((listener) => {
+        quitar = () => listener.unregister()
+      })
+      .catch(() => {
+        // En escritorio el evento no existe; no es un error.
+      })
+
+    return () => {
+      void quitar?.()
     }
   })
 </script>
@@ -117,6 +154,10 @@
   <main>
     <header>
       <div>
+        <div class="marca-movil">
+          <span class="logo-mini">▲</span>
+          Rutas App
+        </div>
         <h1>{titulos[vista].titulo}</h1>
         <p class="subtitulo">{titulos[vista].subtitulo}</p>
       </div>
@@ -136,6 +177,8 @@
       <Panel {navegar} />
     {/if}
   </main>
+
+  <NavegacionMovil {vista} {navegar} {estado} {version} />
 </div>
 
 <style>
@@ -273,38 +316,56 @@
     margin-top: 0.25rem;
   }
 
+  .marca-movil {
+    display: none;
+  }
+
+  .logo-mini {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    background: var(--acento);
+    color: #fff;
+    font-size: 0.68rem;
+  }
+
   @media (max-width: 900px) {
     .shell {
-      grid-template-columns: 64px 1fr;
+      grid-template-columns: 1fr;
+      height: 100dvh;
     }
 
     .sidebar {
-      padding: 1.25rem 0.5rem;
-    }
-
-    .marca {
-      justify-content: center;
-      padding: 0;
-    }
-
-    .marca div,
-    .texto,
-    .pie-texto {
       display: none;
     }
 
-    .nav-item {
-      justify-content: center;
-      padding: 0.6rem 0;
-    }
-
-    .pie-sidebar {
-      justify-content: center;
-      padding: 0.75rem 0;
-    }
-
     main {
-      padding: 1.5rem 1.25rem 2.5rem;
+      padding: calc(1rem + env(safe-area-inset-top)) 1rem
+        calc(84px + env(safe-area-inset-bottom));
+    }
+
+    header {
+      margin-bottom: 1.1rem;
+    }
+
+    .marca-movil {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-size: 0.82rem;
+      font-weight: 650;
+      color: var(--texto-suave);
+      margin-bottom: 0.4rem;
+    }
+
+    h1 {
+      font-size: 1.4rem;
+    }
+
+    .subtitulo {
+      font-size: 0.9rem;
     }
   }
 </style>

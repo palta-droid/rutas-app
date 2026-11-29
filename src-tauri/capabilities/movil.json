@@ -1,0 +1,14 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "movil",
+  "description": "Permisos de la app móvil: APIs core, hoja de compartir y salida con el botón atrás.",
+  "platforms": [
+    "android",
+    "iOS"
+  ],
+  "permissions": [
+    "core:default",
+    "sharekit:default",
+    "core:app:allow-exit"
+  ]
+}

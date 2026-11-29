@@ -1,12 +1,12 @@
 <script lang="ts">
-  import Desglose from './Desglose.svelte'
+  import DetalleViaje from './DetalleViaje.svelte'
+  import { esMovil } from './dispositivo'
   import { pesos, numero } from './formato'
   import {
     contarViajes,
     eliminarViaje,
     enTauri,
     listarViajes,
-    type DesgloseCosto,
     type FiltroViajes,
     type Viaje,
   } from './ipc'
@@ -106,26 +106,6 @@
     abierto = abierto === viaje.id ? null : viaje.id
   }
 
-  /** Adapta el snapshot guardado al componente de desglose. */
-  function desgloseDe(viaje: Viaje): DesgloseCosto {
-    return {
-      litros: viaje.litros,
-      costo_combustible: viaje.costo_combustible,
-      costo_conduccion: viaje.costo_conduccion,
-      costos_adicionales_total: viaje.costos_adicionales_total,
-      costo_total: viaje.costo_total,
-      porcentaje_ganancia: viaje.porcentaje_ganancia,
-      ganancia: viaje.ganancia,
-      precio_cliente: viaje.costo_total + viaje.ganancia,
-      es_nocturno: viaje.es_nocturno,
-      recargo_nocturno_pct: viaje.recargo_nocturno_pct,
-      recargo_nocturno: viaje.recargo_nocturno,
-      precio_final: viaje.precio_final,
-      costo_por_km: null,
-      precio_final_por_km: null,
-    }
-  }
-
   $effect(() => {
     // Leer los filtros dentro del efecto es lo que registra las dependencias.
     filtroActual()
@@ -209,6 +189,49 @@
   {/if}
 
   {#if viajes.length > 0}
+    {#if $esMovil}
+      <div class="lista-movil">
+        {#each viajes as viaje (viaje.id)}
+          <article class="viaje-card" class:seleccionado={abierto === viaje.id}>
+            <header class="viaje-card-cabecera">
+              <div class="viaje-card-titulo">
+                <strong>{viaje.origen || '—'} → {viaje.destino || '—'}</strong>
+                <span class="viaje-card-fecha">{viaje.fecha}</span>
+              </div>
+              <strong class="viaje-card-monto">{pesos(viaje.precio_final)}</strong>
+            </header>
+
+            <dl class="viaje-card-datos">
+              <div><dt>Km</dt><dd>{numero(viaje.distancia_km, 0)}</dd></div>
+              <div><dt>Costo</dt><dd>{pesos(viaje.costo_total)}</dd></div>
+              <div><dt>Ganancia</dt><dd>{pesos(viaje.ganancia)}</dd></div>
+            </dl>
+
+            {#if viaje.notas}<p class="viaje-card-notas">{viaje.notas}</p>{/if}
+
+            <div class="viaje-card-acciones">
+              <button class="enlace" type="button" onclick={() => alternarDetalle(viaje)}>
+                {abierto === viaje.id ? 'Ocultar detalle' : 'Ver detalle'}
+              </button>
+              <button
+                class="enlace peligro"
+                type="button"
+                disabled={eliminando === viaje.id}
+                onclick={() => borrar(viaje)}
+              >
+                {eliminando === viaje.id ? 'Borrando…' : 'Eliminar'}
+              </button>
+            </div>
+
+            {#if abierto === viaje.id}
+              <div class="viaje-card-detalle">
+                <DetalleViaje {viaje} />
+              </div>
+            {/if}
+          </article>
+        {/each}
+      </div>
+    {:else}
     <div class="tabla-envoltura">
       <table>
         <thead>
@@ -254,37 +277,7 @@
             {#if abierto === viaje.id}
               <tr class="detalle">
                 <td colspan="6">
-                  <div class="detalle-caja">
-                    <div class="detalle-desglose">
-                      <Desglose desglose={desgloseDe(viaje)} />
-                    </div>
-                    <div class="detalle-lado">
-                      <h3>Valores usados</h3>
-                      <ul>
-                        <li>{numero(viaje.distancia_km, 1)} km a {numero(viaje.rendimiento_km_l, 1)} km/L</li>
-                        <li>Combustible a {pesos(viaje.precio_combustible_l)}/L</li>
-                        <li>{numero(viaje.horas_conduccion, 2)} h a {pesos(viaje.tarifa_hora)}/h</li>
-                        <li>{numero(viaje.porcentaje_ganancia, 1)} % de ganancia</li>
-                        {#if viaje.es_nocturno}
-                          <li>{numero(viaje.recargo_nocturno_pct, 1)} % de recargo nocturno</li>
-                        {/if}
-                      </ul>
-
-                      {#if viaje.costos_adicionales.length > 0}
-                        <h3>Costos adicionales</h3>
-                        <ul>
-                          {#each viaje.costos_adicionales as adicional}
-                            <li>{adicional.concepto}: {pesos(adicional.monto)}</li>
-                          {/each}
-                        </ul>
-                      {/if}
-
-                      {#if viaje.notas}
-                        <h3>Notas</h3>
-                        <p class="notas-detalle">{viaje.notas}</p>
-                      {/if}
-                    </div>
-                  </div>
+                  <DetalleViaje {viaje} />
                 </td>
               </tr>
             {/if}
@@ -292,6 +285,7 @@
         </tbody>
       </table>
     </div>
+    {/if}
 
     <footer class="paginacion">
       <span class="rango">
@@ -392,6 +386,25 @@
     }
   }
 
+  @media (max-width: 560px) {
+    .filtros {
+      grid-template-columns: 1fr;
+    }
+
+    .filtros .secundario {
+      width: 100%;
+    }
+
+    .paginacion {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .botones {
+      justify-content: space-between;
+    }
+  }
+
   .campo {
     display: flex;
     flex-direction: column;
@@ -460,6 +473,105 @@
     text-align: center;
     color: var(--texto-suave);
     font-size: 0.94rem;
+  }
+
+  .lista-movil {
+    display: grid;
+    gap: 0.7rem;
+  }
+
+  .viaje-card {
+    display: grid;
+    gap: 0.55rem;
+    background: #fff;
+    border: 1px solid var(--borde);
+    border-radius: 12px;
+    padding: 0.85rem 0.9rem;
+  }
+
+  .viaje-card.seleccionado {
+    border-color: #b9e0d8;
+    background: #fbfefd;
+  }
+
+  .viaje-card-cabecera {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .viaje-card-titulo {
+    display: grid;
+    gap: 0.1rem;
+    min-width: 0;
+  }
+
+  .viaje-card-titulo strong {
+    font-size: 0.96rem;
+    overflow-wrap: anywhere;
+  }
+
+  .viaje-card-fecha {
+    font-size: 0.8rem;
+    color: var(--texto-suave);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .viaje-card-monto {
+    font-size: 1.06rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .viaje-card-datos {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.4rem;
+    margin: 0;
+  }
+
+  .viaje-card-datos div {
+    display: grid;
+    gap: 0.05rem;
+  }
+
+  .viaje-card-datos dt {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--texto-suave);
+    font-weight: 600;
+  }
+
+  .viaje-card-datos dd {
+    margin: 0;
+    font-size: 0.92rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .viaje-card-notas {
+    margin: 0;
+    font-size: 0.82rem;
+    color: var(--texto-suave);
+  }
+
+  .viaje-card-acciones {
+    display: flex;
+    gap: 1rem;
+    border-top: 1px solid #f2f5f7;
+    padding-top: 0.5rem;
+  }
+
+  .viaje-card-acciones .enlace {
+    padding: 0.3rem 0;
+    min-height: 34px;
+  }
+
+  .viaje-card-detalle {
+    border-top: 1px solid #f2f5f7;
+    padding-top: 0.7rem;
   }
 
   .tabla-envoltura {
@@ -571,45 +683,6 @@
     padding: 0.9rem 1rem 1.1rem;
   }
 
-  .detalle-caja {
-    display: grid;
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-    gap: 1.5rem;
-  }
-
-  @media (max-width: 900px) {
-    .detalle-caja {
-      grid-template-columns: 1fr;
-    }
-  }
-
-  .detalle-lado h3 {
-    font-size: 0.76rem;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--texto-suave);
-    margin: 0 0 0.3rem;
-  }
-
-  .detalle-lado h3:not(:first-child) {
-    margin-top: 0.9rem;
-  }
-
-  .detalle-lado ul {
-    margin: 0;
-    padding-left: 1.1rem;
-    font-size: 0.88rem;
-    color: var(--texto);
-    display: grid;
-    gap: 0.15rem;
-  }
-
-  .notas-detalle {
-    font-size: 0.88rem;
-    color: var(--texto);
-    white-space: pre-wrap;
-  }
-
   .paginacion {
     display: flex;
     align-items: center;
@@ -644,5 +717,23 @@
     overflow: hidden;
     clip: rect(0 0 0 0);
     white-space: nowrap;
+  }
+  @media (max-width: 560px) {
+    .filtros {
+      grid-template-columns: 1fr;
+    }
+
+    .filtros .secundario {
+      width: 100%;
+    }
+
+    .paginacion {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .botones {
+      justify-content: space-between;
+    }
   }
 </style>

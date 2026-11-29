@@ -215,19 +215,34 @@ export async function reporte(
   return invoke<Reporte>('reporte', { desde, hasta })
 }
 
-/** Devuelve cuántos viajes se escribieron en el CSV. */
-export async function exportarCsv(
-  filtro: FiltroViajes,
-  ruta: string,
-): Promise<number> {
-  return invoke<number>('exportar_csv', { filtro, ruta })
+/** Resultado de una exportación. */
+export interface Exportacion {
+  ruta: string
+  viajes: number
 }
 
-/** Devuelve cuántos viajes resume el PDF. */
+/** `linux`, `windows`, `macos`, `android` o `ios`. */
+export async function plataforma(): Promise<string> {
+  return invoke<string>('plataforma')
+}
+
+/**
+ * Con `ruta = null` el backend escribe en la caché de la app y devuelve la ruta;
+ * es el flujo de móvil, donde no existe diálogo de guardar.
+ */
+export async function exportarCsv(
+  filtro: FiltroViajes,
+  ruta: string | null,
+  nombre: string | null,
+): Promise<Exportacion> {
+  return invoke<Exportacion>('exportar_csv', { filtro, ruta, nombre })
+}
+
 export async function exportarPdf(
   desde: string | null,
   hasta: string | null,
-  ruta: string,
-): Promise<number> {
-  return invoke<number>('exportar_pdf', { desde, hasta, ruta })
+  ruta: string | null,
+  nombre: string | null,
+): Promise<Exportacion> {
+  return invoke<Exportacion>('exportar_pdf', { desde, hasta, ruta, nombre })
 }

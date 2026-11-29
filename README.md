@@ -161,6 +161,88 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
+## Móvil (en desarrollo)
+
+El proyecto incluye la base para Android/iOS, la UI adaptativa, la exportación
+por hoja de compartir y la integración nativa (fases 1, 2, 4, 5 y 6 de
+[`PLAN-MOVIL.md`](PLAN-MOVIL.md)). El motor de cálculo, la persistencia y los tests
+de Rust se comparten sin cambios.
+
+Requisitos: Android Studio con SDK/NDK/JDK y los targets de Rust
+(`rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android`).
+
+```bash
+npm run android:init     # una sola vez: genera src-tauri/gen/android (versionar)
+npm run android:dev      # dispositivo/emulador con recarga en vivo
+npm run android:build    # APK debug
+npm run android:release  # AAB para la tienda
+```
+
+En móvil la navegación pasa a una barra inferior (Inicio, Calcular, Historial,
+Más) y las tablas se muestran como tarjetas. La exportación CSV/PDF escribe en la
+caché de la app y abre la **hoja de compartir** del sistema (ShareKit); en
+escritorio se mantiene el diálogo de guardar.
+
+Integración móvil:
+
+- **Botón/gesto atrás**: cierra la hoja "Más"; si no está abierta, vuelve al
+  Panel; en el Panel sale de la app (permiso `core:app:allow-exit`).
+- **Rotación**: el layout móvil se usa hasta 900 px de ancho, así que también
+  cubre tablet y teléfono en horizontal.
+- **Safe areas**: `viewport-fit=cover` + `env(safe-area-inset-*)` en la barra
+  inferior y el contenido.
+- **Ciclo de vida**: al volver del segundo plano (`tauri://resumed`) el Panel
+  refresca sus estadísticas.
+
+Ajustes nativos opcionales después de `npm run android:init`:
+
+- Bloquear orientación: `android:screenOrientation="portrait"` en la actividad
+  `MainActivity` de `gen/android/app/src/main/AndroidManifest.xml`.
+- Barra de estado/splash: colores en
+  `gen/android/app/src/main/res/values/styles.xml` (y `LaunchScreen` en iOS).
+- La hoja de compartir usa `tauri-plugin-sharekit` **0.4.0-rc.8** (fijado). Si se
+  actualiza, revisar la API y el permiso móvil.
+
+### Firma y Play Store
+
+1. Crea el keystore **una sola vez** y guárdalo fuera del repositorio (respáldalo;
+   sin él no puedes actualizar la app):
+
+```bash
+keytool -genkey -v -keystore upload-keystore.jks -keyalg RSA -keysize 2048 \
+  -validity 10000 -alias upload
+```
+
+2. Copia `keystore.properties.example` a `src-tauri/gen/android/keystore.properties`
+   y ajusta la ruta y la contraseña.
+
+3. Inicializa el proyecto y aplica la configuración de firma:
+
+```bash
+npm run android:init
+npm run android:sign     # idempotente; solo firma si existe keystore.properties
+npm run android:release  # AAB firmado
+```
+
+El AAB queda en `src-tauri/gen/android/app/build/outputs/bundle/release/`.
+`*.jks`, `*.keystore` y `keystore.properties` están en `.gitignore`.
+
+4. En Play Console: crea la app, sube el AAB a **Internal testing** y añade
+   testers. Cada subida necesita un `versionCode` mayor: cambia
+   `bundle.android.versionCode` en `tauri.conf.json` o pásalo con
+   `--config`. Se recomienda activar **Play App Signing** (el keystore local es
+   la *upload key*).
+
+5. CI: el workflow **Android** (`.github/workflows/android.yml`) se puede
+   ejecutar a mano (APK debug o AAB) o al publicar un tag `v*`, donde firma y
+   adjunta el AAB a la release. Secretos necesarios para firmar:
+   `ANDROID_KEY_BASE64` (`base64 -w0 upload-keystore.jks`),
+   `ANDROID_KEY_ALIAS` y `ANDROID_KEY_PASSWORD`. Sin secretos, el APK debug
+   manual sigue funcionando.
+
+iOS (fase 7) requiere macOS. Falta validar en un dispositivo físico y probar el
+runner de Android y la publicación en Play Console.
+
 ## Datos y respaldo
 
 La base SQLite vive en el directorio de datos de la app (el identificador técnico

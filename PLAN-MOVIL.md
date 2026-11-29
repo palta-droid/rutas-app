@@ -1,6 +1,6 @@
 # Plan — Versiones móviles (Android / iOS) de Rutas App
 
-> Estado: propuesta. Complementa a [`PLAN.md`](PLAN.md), que cubre el MVP de escritorio ya terminado.
+> Estado: fases 1, 2, 4, 5 y 6 implementadas (falta validar en dispositivo físico, probar el runner Android y la cuenta de Play Console). Complementa a [`PLAN.md`](PLAN.md).
 
 ## 1. Alcance
 
@@ -45,12 +45,12 @@ notificaciones push y pagos dentro de la app.
 | Fase | Entregable | Criterio de salida | Esfuerzo |
 |---|---|---|---|
 | **0. Toolchain y spike** | Android Studio + SDK/NDK/JDK en Windows, targets de Rust, `tauri android init` de prueba | Un APK debug mínimo abre en un teléfono/emulador | S |
-| **1. Base del proyecto móvil** | Proyecto Android versionado, configs por plataforma, iconos/splash, scripts npm, capabilities móviles | `npm run android:dev` abre Rutas App en el dispositivo | S |
-| **2. UI adaptativa** | Navegación inferior, pantallas a una columna, tablas→tarjetas, safe areas, targets táctiles | Todas las pantallas usables en 360×800 sin scroll horizontal | **L** |
+| **1. Base del proyecto móvil** ✅ | Iconos Android/iOS, scripts npm, minSdk/iOS en config, `.gitignore` corregido | `android:init` + `android:dev` abre Rutas App en el dispositivo | S |
+| **2. UI adaptativa** ✅ | Barra inferior + hoja “Más”, una columna, tablas→tarjetas, safe areas, 16 px en inputs | Verificado a 390×844 y 768×1024 sin scroll horizontal; falta dispositivo real | **L** |
 | **3. Persistencia en dispositivo** | BD en sandbox, migraciones, arranque, respaldo | Crear viaje, cerrar y reabrir la app conserva los datos | M |
-| **4. Exportar y compartir** | CSV/PDF en caché + hoja de compartir nativa | Compartir un PDF a Gmail/Drive y un CSV a Excel | M |
-| **5. Integración móvil** | Botón atrás, ciclo de vida, orientación, barra de estado, splash, permisos | Checklist de integración completo; sin cierres inesperados | M |
-| **6. Android firmado + CI** | Keystore, AAB, internal testing, job de CI | Instalable desde Play Console (internal) y artefacto en Actions | M |
+| **4. Exportar y compartir** ✅ | `ruta: None` escribe en `app_cache_dir`; ShareKit `shareFile` en Android/iOS; escritorio conserva el diálogo | Flujo verificado con mock (file:// + mime); falta probarlo en un teléfono | M |
+| **5. Integración móvil** ✅ | Botón atrás con navegación interna, refresco al reanudar, rotación hasta 900 px, safe areas, permiso de salida | Verificado en navegador (390×844, 844×390, 768×1024); barra de estado/splash quedan como ajuste nativo | M |
+| **6. Android firmado + CI** ✅ | `scripts/configurar-firma-android.mjs`, `keystore.properties.example`, workflow Android (manual y tag), versionCode por run | Firma y workflow listos; falta probar el runner y subir el AAB a Play Console | M |
 | **7. iOS** | Proyecto iOS, build en Mac/CI, share, firma, TestFlight | Build instalable vía TestFlight | M/L |
 | **8. QA y publicación** | Matriz de dispositivos, pruebas offline, documentación, release | Versión publicada y desktop intacto | M |
 
