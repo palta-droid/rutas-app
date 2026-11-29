@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { menuMovilAbierto } from './menuMovil'
   import type { EstadoApp, Vista } from './vistas'
 
   let {
@@ -12,8 +13,6 @@
     estado: EstadoApp
     version: string
   } = $props()
-
-  let abierto = $state(false)
 
   const tabs = [
     { id: 'panel', nombre: 'Inicio', icono: '◧' },
@@ -48,16 +47,16 @@
   )
 
   function ir(destino: Vista) {
-    abierto = false
+    menuMovilAbierto.set(false)
     navegar(destino)
   }
 
   function alternar(vistaTab: (typeof tabs)[number]['id']) {
     if (vistaTab === 'mas') {
-      abierto = !abierto
+      menuMovilAbierto.update((abierto) => !abierto)
       return
     }
-    abierto = false
+    menuMovilAbierto.set(false)
     navegar(vistaTab)
   }
 
@@ -69,22 +68,22 @@
 
 <svelte:window
   onkeydown={(evento) => {
-    if (evento.key === 'Escape') abierto = false
+    if (evento.key === 'Escape') menuMovilAbierto.set(false)
   }}
 />
 
-{#if abierto}
+{#if $menuMovilAbierto}
   <button
     class="fondo"
     type="button"
     aria-label="Cerrar menú"
-    onclick={() => (abierto = false)}
+    onclick={() => menuMovilAbierto.set(false)}
   ></button>
 
   <div class="hoja" role="dialog" aria-modal="true" aria-label="Más secciones">
     <header class="hoja-cabecera">
       <strong>Más</strong>
-      <button class="cerrar" type="button" onclick={() => (abierto = false)}>Cerrar</button>
+      <button class="cerrar" type="button" onclick={() => menuMovilAbierto.set(false)}>Cerrar</button>
     </header>
 
     <div class="hoja-opciones">
@@ -268,7 +267,7 @@
     background: #ef4444;
   }
 
-  @media (max-width: 760px) {
+  @media (max-width: 900px) {
     .barra {
       position: fixed;
       left: 0;

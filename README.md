@@ -180,8 +180,29 @@ npm run android:release  # AAB para la tienda
 En móvil la navegación pasa a una barra inferior (Inicio, Calcular, Historial,
 Más) y las tablas se muestran como tarjetas. La exportación CSV/PDF escribe en la
 caché de la app y abre la **hoja de compartir** del sistema (ShareKit); en
-escritorio se mantiene el diálogo de guardar. iOS (fase 7) requiere macOS. Falta
-validar todo en un dispositivo real.
+escritorio se mantiene el diálogo de guardar.
+
+Integración móvil:
+
+- **Botón/gesto atrás**: cierra la hoja "Más"; si no está abierta, vuelve al
+  Panel; en el Panel sale de la app (permiso `core:app:allow-exit`).
+- **Rotación**: el layout móvil se usa hasta 900 px de ancho, así que también
+  cubre tablet y teléfono en horizontal.
+- **Safe areas**: `viewport-fit=cover` + `env(safe-area-inset-*)` en la barra
+  inferior y el contenido.
+- **Ciclo de vida**: al volver del segundo plano (`tauri://resumed`) el Panel
+  refresca sus estadísticas.
+
+Ajustes nativos opcionales después de `npm run android:init`:
+
+- Bloquear orientación: `android:screenOrientation="portrait"` en la actividad
+  `MainActivity` de `gen/android/app/src/main/AndroidManifest.xml`.
+- Barra de estado/splash: colores en
+  `gen/android/app/src/main/res/values/styles.xml` (y `LaunchScreen` en iOS).
+- La hoja de compartir usa `tauri-plugin-sharekit` **0.4.0-rc.8** (fijado). Si se
+  actualiza, revisar la API y el permiso móvil.
+
+iOS (fase 7) requiere macOS. Falta validar todo en un dispositivo real.
 
 ## Datos y respaldo
 

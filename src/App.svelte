@@ -1,6 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte'
+  import { get } from 'svelte/store'
+  import { exit, onBackButtonPress } from '@tauri-apps/api/app'
   import { enTauri, ping, type Salud } from './lib/ipc'
+  import { menuMovilAbierto } from './lib/menuMovil'
   import Calculadora from './lib/Calculadora.svelte'
   import Configuracion from './lib/Configuracion.svelte'
   import Historial from './lib/Historial.svelte'
@@ -56,6 +59,7 @@
   }
 
   function navegar(destino: Vista) {
+    menuMovilAbierto.set(false)
     vista = destino
   }
 
@@ -69,6 +73,44 @@
       estado = 'ok'
     } catch {
       estado = 'error'
+    }
+  })
+
+  // Botón/gesto atrás de Android: primero cierra la hoja "Más", luego vuelve al
+  // panel y, en el panel, sale de la app.
+  onMount(() => {
+    if (!enTauri()) return
+
+    let quitar: (() => Promise<void>) | undefined
+
+    void onBackButtonPress(async ({ canGoBack }) => {
+      if (get(menuMovilAbierto)) {
+        menuMovilAbierto.set(false)
+        return
+      }
+      if (vista !== 'panel') {
+        vista = 'panel'
+        return
+      }
+      if (canGoBack) {
+        window.history.back()
+        return
+      }
+      try {
+        await exit(0)
+      } catch {
+        // Sin permiso de salir: dejamos que el sistema decida.
+      }
+    })
+      .then((listener) => {
+        quitar = () => listener.unregister()
+      })
+      .catch(() => {
+        // En escritorio el evento no existe; no es un error.
+      })
+
+    return () => {
+      void quitar?.()
     }
   })
 </script>
@@ -289,7 +331,7 @@
     font-size: 0.68rem;
   }
 
-  @media (max-width: 760px) {
+  @media (max-width: 900px) {
     .shell {
       grid-template-columns: 1fr;
       height: 100dvh;
@@ -324,41 +366,6 @@
 
     .subtitulo {
       font-size: 0.9rem;
-    }
-  }
-
-  @media (max-width: 900px) and (min-width: 761px) {
-    .shell {
-      grid-template-columns: 64px 1fr;
-    }
-
-    .sidebar {
-      padding: 1.25rem 0.5rem;
-    }
-
-    .marca {
-      justify-content: center;
-      padding: 0;
-    }
-
-    .marca div,
-    .texto,
-    .pie-texto {
-      display: none;
-    }
-
-    .nav-item {
-      justify-content: center;
-      padding: 0.6rem 0;
-    }
-
-    .pie-sidebar {
-      justify-content: center;
-      padding: 0.75rem 0;
-    }
-
-    main {
-      padding: 1.5rem 1.25rem 2.5rem;
     }
   }
 </style>

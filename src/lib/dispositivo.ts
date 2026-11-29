@@ -1,7 +1,7 @@
 import { readable } from 'svelte/store'
 
 /** Ancho a partir del cual usamos el layout de escritorio. */
-export const ANCHO_MOVIL = 760
+export const ANCHO_MOVIL = 900
 
 const consulta =
   typeof window !== 'undefined'

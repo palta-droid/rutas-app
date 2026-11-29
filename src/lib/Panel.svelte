@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte'
+  import { listen, type UnlistenFn } from '@tauri-apps/api/event'
   import { pesos, numero } from './formato'
   import {
     enTauri,
@@ -52,12 +53,13 @@
       : String(e)
   }
 
-  onMount(async () => {
+  async function cargar(silencioso = false) {
     if (!hayBackend) {
       cargando = false
       return
     }
 
+    if (!silencioso) cargando = true
     try {
       const [estado, totalHistorico, totalMes, ultimos] = await Promise.all([
         obtenerEstadoBd(),
@@ -75,10 +77,33 @@
       historico = totalHistorico
       mes = totalMes
       recientes = ultimos
+      error = ''
     } catch (e) {
       error = mensajeDe(e)
     } finally {
-      cargando = false
+      if (!silencioso) cargando = false
+    }
+  }
+
+  onMount(() => {
+    void cargar()
+
+    // Al volver del segundo plano puede haber cambiado el mes o los datos.
+    let quitar: UnlistenFn | undefined
+    if (hayBackend) {
+      void listen('tauri://resumed', () => {
+        void cargar(true)
+      })
+        .then((unlisten) => {
+          quitar = unlisten
+        })
+        .catch(() => {
+          // En escritorio no se emite; no es un error.
+        })
+    }
+
+    return () => {
+      void quitar?.()
     }
   })
 

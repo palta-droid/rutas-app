@@ -1,6 +1,6 @@
 # Plan — Versiones móviles (Android / iOS) de Rutas App
 
-> Estado: fases 1, 2 y 4 implementadas en la rama `movil` (pendiente validar en dispositivo y completar la fase 0 de toolchain). Complementa a [`PLAN.md`](PLAN.md).
+> Estado: fases 1, 2, 4 y 5 implementadas en la rama `movil` (pendiente validar en dispositivo y completar la fase 0 de toolchain). Complementa a [`PLAN.md`](PLAN.md).
 
 ## 1. Alcance
 
@@ -49,7 +49,7 @@ notificaciones push y pagos dentro de la app.
 | **2. UI adaptativa** ✅ | Barra inferior + hoja “Más”, una columna, tablas→tarjetas, safe areas, 16 px en inputs | Verificado a 390×844 y 768×1024 sin scroll horizontal; falta dispositivo real | **L** |
 | **3. Persistencia en dispositivo** | BD en sandbox, migraciones, arranque, respaldo | Crear viaje, cerrar y reabrir la app conserva los datos | M |
 | **4. Exportar y compartir** ✅ | `ruta: None` escribe en `app_cache_dir`; ShareKit `shareFile` en Android/iOS; escritorio conserva el diálogo | Flujo verificado con mock (file:// + mime); falta probarlo en un teléfono | M |
-| **5. Integración móvil** | Botón atrás, ciclo de vida, orientación, barra de estado, splash, permisos | Checklist de integración completo; sin cierres inesperados | M |
+| **5. Integración móvil** ✅ | Botón atrás con navegación interna, refresco al reanudar, rotación hasta 900 px, safe areas, permiso de salida | Verificado en navegador (390×844, 844×390, 768×1024); barra de estado/splash quedan como ajuste nativo | M |
 | **6. Android firmado + CI** | Keystore, AAB, internal testing, job de CI | Instalable desde Play Console (internal) y artefacto en Actions | M |
 | **7. iOS** | Proyecto iOS, build en Mac/CI, share, firma, TestFlight | Build instalable vía TestFlight | M/L |
 | **8. QA y publicación** | Matriz de dispositivos, pruebas offline, documentación, release | Versión publicada y desktop intacto | M |
