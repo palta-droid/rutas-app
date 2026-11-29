@@ -178,9 +178,10 @@ npm run android:release  # AAB para la tienda
 ```
 
 En móvil la navegación pasa a una barra inferior (Inicio, Calcular, Historial,
-Más) y las tablas se muestran como tarjetas. La exportación CSV/PDF por hoja de
-compartir es la fase 4; iOS (fase 7) requiere macOS. Falta validar en un
-dispositivo real.
+Más) y las tablas se muestran como tarjetas. La exportación CSV/PDF escribe en la
+caché de la app y abre la **hoja de compartir** del sistema (ShareKit); en
+escritorio se mantiene el diálogo de guardar. iOS (fase 7) requiere macOS. Falta
+validar todo en un dispositivo real.
 
 ## Datos y respaldo
 

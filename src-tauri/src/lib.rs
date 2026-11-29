@@ -22,6 +22,7 @@ pub fn run() {
     }
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_sharekit::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             // La base vive en el directorio de datos de la app:
@@ -41,6 +42,7 @@ pub fn run() {
             commands::salud::ping,
             commands::calculo::calcular_ruta,
             commands::sistema::estado_bd,
+            commands::sistema::plataforma,
             commands::viajes::guardar_viaje,
             commands::viajes::listar_viajes,
             commands::viajes::contar_viajes,

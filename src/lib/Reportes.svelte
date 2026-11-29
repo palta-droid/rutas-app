@@ -1,11 +1,14 @@
 <script lang="ts">
+  import { onMount } from 'svelte'
   import { save } from '@tauri-apps/plugin-dialog'
+  import { shareFile } from '@choochmeque/tauri-plugin-sharekit-api'
   import { esMovil } from './dispositivo'
   import { pesos, numero } from './formato'
   import {
     enTauri,
     exportarCsv,
     exportarPdf,
+    plataforma,
     reporte,
     type ErrorValidacion,
     type Reporte,
@@ -36,6 +39,9 @@
   let error = $state('')
   let mensaje = $state('')
   let exportando = $state<'csv' | 'pdf' | null>(null)
+  // En Android/iOS no hay diálogo de guardar: se usa la hoja de compartir.
+  let esDispositivo = $state(false)
+  let plataformaLista = $state(!hayBackend)
 
   // Descarta respuestas viejas al cambiar de período rápido.
   let peticion = 0
@@ -75,6 +81,18 @@
     desde = iso(ahora.getFullYear() - 1, 1, 1)
     hasta = iso(ahora.getFullYear() - 1, 12, 31)
   }
+
+  onMount(async () => {
+    if (!hayBackend) return
+    try {
+      const os = await plataforma()
+      esDispositivo = os === 'android' || os === 'ios'
+    } catch {
+      // Si falla asumimos escritorio: el diálogo de guardar es el flujo seguro.
+    } finally {
+      plataformaLista = true
+    }
+  })
 
   function mensajeDe(e: unknown): string {
     return Array.isArray(e)
@@ -117,8 +135,35 @@
     const desdeArg = desde || null
     const hastaArg = hasta || null
     const nombre = `rutas-${desdeArg ?? 'inicio'}-${hastaArg ?? 'hoy'}`
+    const filtro = {
+      desde: desdeArg,
+      hasta: hastaArg,
+      texto: null,
+      limite: null,
+      desplazamiento: null,
+    }
 
     try {
+      exportando = formato
+      mensaje = ''
+      error = ''
+
+      if (esDispositivo) {
+        const resultado =
+          formato === 'csv'
+            ? await exportarCsv(filtro, null, `${nombre}.csv`)
+            : await exportarPdf(desdeArg, hastaArg, null, `${nombre}.pdf`)
+
+        await shareFile(`file://${encodeURI(resultado.ruta)}`, {
+          mimeType: formato === 'csv' ? 'text/csv' : 'application/pdf',
+          title: `${nombre}.${formato}`,
+        })
+
+        const cantidad = resultado.viajes === 1 ? 'viaje' : 'viajes'
+        mensaje = `Se preparó el ${formato.toUpperCase()} con ${resultado.viajes} ${cantidad} para compartir.`
+        return
+      }
+
       const ruta = await save({
         title: formato === 'csv' ? 'Guardar historial en CSV' : 'Guardar reporte en PDF',
         defaultPath: `${nombre}.${formato}`,
@@ -131,23 +176,13 @@
       })
       if (!ruta) return
 
-      exportando = formato
-      mensaje = ''
-      const viajes =
+      const resultado =
         formato === 'csv'
-          ? await exportarCsv(
-              {
-                desde: desdeArg,
-                hasta: hastaArg,
-                texto: null,
-                limite: null,
-                desplazamiento: null,
-              },
-              ruta,
-            )
-          : await exportarPdf(desdeArg, hastaArg, ruta)
+          ? await exportarCsv(filtro, ruta, `${nombre}.csv`)
+          : await exportarPdf(desdeArg, hastaArg, ruta, `${nombre}.pdf`)
 
-      mensaje = `Se exportaron ${viajes} ${viajes === 1 ? 'viaje' : 'viajes'} a ${ruta}`
+      const cantidad = resultado.viajes === 1 ? 'viaje' : 'viajes'
+      mensaje = `Se exportaron ${resultado.viajes} ${cantidad} a ${resultado.ruta}`
     } catch (e) {
       mensaje = ''
       error = mensajeDe(e)
@@ -293,18 +328,18 @@
       <button
         class="secundario"
         type="button"
-        disabled={!hayBackend || !total || total.viajes === 0 || exportando !== null}
+        disabled={!hayBackend || !plataformaLista || !total || total.viajes === 0 || exportando !== null}
         onclick={() => exportar('csv')}
       >
-        {exportando === 'csv' ? 'Exportando…' : 'Exportar CSV'}
+        {exportando === 'csv' ? 'Preparando…' : esDispositivo ? 'Compartir CSV' : 'Exportar CSV'}
       </button>
       <button
         class="primario"
         type="button"
-        disabled={!hayBackend || !total || total.viajes === 0 || exportando !== null}
+        disabled={!hayBackend || !plataformaLista || !total || total.viajes === 0 || exportando !== null}
         onclick={() => exportar('pdf')}
       >
-        {exportando === 'pdf' ? 'Generando…' : 'Exportar PDF'}
+        {exportando === 'pdf' ? 'Generando…' : esDispositivo ? 'Compartir PDF' : 'Exportar PDF'}
       </button>
     </div>
   </footer>

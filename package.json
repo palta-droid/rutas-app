@@ -20,6 +20,7 @@
     "ios:build": "tauri ios build"
   },
   "dependencies": {
+    "@choochmeque/tauri-plugin-sharekit-api": "0.4.0-rc.8",
     "@tauri-apps/api": "^2.12.5",
     "@tauri-apps/plugin-dialog": "^2.8.4"
   },

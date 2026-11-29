@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "movil",
+  "description": "Permisos de la hoja de compartir en Android e iOS.",
+  "platforms": ["android", "iOS"],
+  "permissions": ["sharekit:default"]
+}
