@@ -371,7 +371,6 @@ mod tests {
         };
 
         let bytes = reporte(&datos);
-        std::fs::write("/tmp/opencode/reporte-muestra.pdf", &bytes).unwrap();
 
         assert!(bytes.starts_with(b"%PDF"));
         let mut avisos = Vec::new();
