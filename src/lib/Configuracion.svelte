@@ -1,18 +1,32 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { open } from '@tauri-apps/plugin-dialog'
+  import { open, save } from '@tauri-apps/plugin-dialog'
+  import { shareFile } from '@choochmeque/tauri-plugin-sharekit-api'
   import CampoNumero from './CampoNumero.svelte'
+  import {
+    SUPABASE_PERMITE_REGISTRO,
+    SUPABASE_PRECONFIGURADO,
+    SUPABASE_PUBLISHABLE_KEY,
+    SUPABASE_URL,
+  } from './config'
   import { numeroDeTexto, textoDeNumero } from './numeros'
   import {
     definirNombreDispositivo,
     definirCarpetaSync,
+    definirNubeSync,
     elegirCarpetaSync,
     enTauri,
     estadoSincronizacion,
+    exportarSync,
     guardarConfiguracion,
+    importarSyncTexto,
     obtenerConfiguracion,
     quitarCarpetaSync,
+    quitarNubeSync,
     sincronizarAhora,
+    supabaseLogin,
+    supabaseLogout,
+    supabaseRegistrar,
     type ErrorValidacion,
     type EstadoSincronizacion,
     type ResumenSincronizacion,
@@ -32,6 +46,15 @@
 
   let sync = $state<EstadoSincronizacion | null>(null)
   let nombreDispositivo = $state('')
+  let nubeUrl = $state('')
+  let nubeToken = $state('')
+  let editandoNube = $state(false)
+  let supabaseUrl = $state(SUPABASE_URL)
+  let supabaseAnon = $state(SUPABASE_PUBLISHABLE_KEY)
+  let supabaseEmail = $state('')
+  let supabasePassword = $state('')
+  let editandoSupabase = $state(false)
+  let archivoRespaldo = $state<HTMLInputElement | null>(null)
   let syncOcupado = $state(false)
   let syncError = $state('')
   let syncMensaje = $state('')
@@ -57,10 +80,25 @@
     })
   }
 
+  function nombreModo(modo: string): string {
+    const nombres: Record<string, string> = {
+      supabase: 'Supabase',
+      nube: 'Cloudflare Worker',
+      carpeta: 'Carpeta',
+      saf: 'Carpeta (SAF)',
+      ninguno: 'Sin configurar',
+    }
+    return nombres[modo] ?? modo
+  }
+
   async function cargarSync() {
     try {
       sync = await estadoSincronizacion()
       nombreDispositivo = sync.device_name
+      nubeUrl = sync.nube_url
+      supabaseUrl = SUPABASE_URL || sync.supabase_url
+      supabaseAnon = SUPABASE_PUBLISHABLE_KEY || sync.supabase_anon
+      supabaseEmail = sync.supabase_email
     } catch (e) {
       syncError = mensajeDeError(e)
     }
@@ -138,6 +176,188 @@
     }
   }
 
+  async function conectarNube() {
+    if (syncOcupado) return
+    if (!nubeUrl.trim() || !nubeToken.trim()) {
+      syncError = 'Completa la URL y el token del Worker.'
+      return
+    }
+    syncOcupado = true
+    syncError = ''
+    syncMensaje = ''
+    try {
+      sync = await definirNubeSync(nubeUrl, nubeToken)
+      nubeUrl = sync.nube_url
+      nubeToken = ''
+      editandoNube = false
+      nombreDispositivo = sync.device_name
+      syncMensaje = 'Nube conectada. La sincronización automática queda activada.'
+    } catch (e) {
+      syncError = mensajeDeError(e)
+    } finally {
+      syncOcupado = false
+    }
+  }
+
+  async function desconectarNube() {
+    if (syncOcupado) return
+    syncOcupado = true
+    syncError = ''
+    syncMensaje = ''
+    try {
+      sync = await quitarNubeSync()
+      ultimoResumen = null
+      editandoNube = false
+      syncMensaje = 'Nube desconectada. Los snapshots del servidor no se borran.'
+    } catch (e) {
+      syncError = mensajeDeError(e)
+    } finally {
+      syncOcupado = false
+    }
+  }
+
+  async function iniciarSupabase() {
+    if (syncOcupado) return
+    if (
+      !supabaseUrl.trim() ||
+      !supabaseAnon.trim() ||
+      !supabaseEmail.trim() ||
+      !supabasePassword
+    ) {
+      syncError = 'Completa la URL, la anon key, el email y la contraseña.'
+      return
+    }
+    syncOcupado = true
+    syncError = ''
+    syncMensaje = ''
+    try {
+      sync = await supabaseLogin(
+        supabaseUrl,
+        supabaseAnon,
+        supabaseEmail,
+        supabasePassword,
+      )
+      supabaseUrl = sync.supabase_url
+      supabaseEmail = sync.supabase_email
+      supabasePassword = ''
+      editandoSupabase = false
+      nombreDispositivo = sync.device_name
+      syncMensaje = 'Sesión iniciada. La sincronización automática queda activada.'
+    } catch (e) {
+      syncError = mensajeDeError(e)
+    } finally {
+      syncOcupado = false
+    }
+  }
+
+  async function registrarSupabase() {
+    if (syncOcupado) return
+    if (
+      !supabaseUrl.trim() ||
+      !supabaseAnon.trim() ||
+      !supabaseEmail.trim() ||
+      !supabasePassword
+    ) {
+      syncError = 'Completa la URL, la anon key, el email y la contraseña.'
+      return
+    }
+    syncOcupado = true
+    syncError = ''
+    syncMensaje = ''
+    try {
+      sync = await supabaseRegistrar(
+        supabaseUrl,
+        supabaseAnon,
+        supabaseEmail,
+        supabasePassword,
+      )
+      supabaseUrl = sync.supabase_url
+      supabaseEmail = sync.supabase_email
+      supabasePassword = ''
+      editandoSupabase = false
+      nombreDispositivo = sync.device_name
+      syncMensaje = 'Cuenta creada y sesión iniciada.'
+    } catch (e) {
+      syncError = mensajeDeError(e)
+    } finally {
+      syncOcupado = false
+    }
+  }
+
+  async function salirSupabase() {
+    if (syncOcupado) return
+    syncOcupado = true
+    syncError = ''
+    syncMensaje = ''
+    try {
+      sync = await supabaseLogout()
+      ultimoResumen = null
+      editandoSupabase = false
+      syncMensaje = 'Sesión de Supabase cerrada.'
+    } catch (e) {
+      syncError = mensajeDeError(e)
+    } finally {
+      syncOcupado = false
+    }
+  }
+
+  async function exportarRespaldo() {
+    if (syncOcupado) return
+    syncOcupado = true
+    syncError = ''
+    syncMensaje = ''
+    try {
+      if (sync?.plataforma === 'android' || sync?.plataforma === 'ios') {
+        const resultado = await exportarSync(null)
+        await shareFile(`file://${encodeURI(resultado.ruta)}`, {
+          mimeType: 'application/json',
+          title: 'rutas-respaldo.json',
+        })
+        syncMensaje = `Respaldo listo para compartir (${resultado.viajes} viajes).`
+      } else {
+        const ruta = await save({
+          title: 'Guardar respaldo de Rutas App',
+          defaultPath: 'rutas-respaldo.json',
+          filters: [{ name: 'JSON', extensions: ['json'] }],
+        })
+        if (!ruta) return
+
+        const resultado = await exportarSync(ruta)
+        syncMensaje = `Respaldo exportado en ${resultado.ruta}`
+      }
+    } catch (e) {
+      syncError = mensajeDeError(e)
+    } finally {
+      syncOcupado = false
+    }
+  }
+
+  async function importarRespaldo(evento: Event) {
+    const input = evento.currentTarget as HTMLInputElement
+    const archivo = input.files?.[0]
+    input.value = ''
+    if (!archivo) return
+
+    syncOcupado = true
+    syncError = ''
+    syncMensaje = ''
+    try {
+      const texto = await archivo.text()
+      const resumen = await importarSyncTexto(texto)
+      sync = await estadoSincronizacion()
+      const cambios =
+        resumen.viajes +
+        resumen.vehiculos +
+        resumen.configuracion +
+        resumen.borrados
+      syncMensaje = `Respaldo importado: ${cambios} cambio(s) aplicados.`
+    } catch (e) {
+      syncError = mensajeDeError(e)
+    } finally {
+      syncOcupado = false
+    }
+  }
+
   async function quitarCarpeta() {
     if (syncOcupado) return
     syncOcupado = true
@@ -146,7 +366,7 @@
     try {
       sync = await quitarCarpetaSync()
       ultimoResumen = null
-      syncMensaje = 'Sincronización desactivada.'
+      syncMensaje = 'Carpeta desactivada.'
     } catch (e) {
       syncError = mensajeDeError(e)
     } finally {
@@ -272,9 +492,7 @@
     <header class="encabezado">
       <div>
         <h2>Sincronización entre dispositivos</h2>
-        <p>
-          Comparte el historial entre el PC y Android con una carpeta de Syncthing.
-        </p>
+        <p>Comparte el historial entre el PC y Android sin instalar apps extra.</p>
       </div>
     </header>
 
@@ -291,8 +509,8 @@
           <code>{sync.tombstones} borrado(s) pendientes</code>
         </div>
         <div>
-          <span class="etiqueta">Carpeta</span>
-          <strong>{sync.configurada ? sync.carpeta : 'Sin configurar'}</strong>
+          <span class="etiqueta">Destino · {nombreModo(sync.modo)}</span>
+          <strong>{sync.configurada ? sync.destino : 'Sin configurar'}</strong>
         </div>
         <div>
           <span class="etiqueta">Última sync</span>
@@ -322,33 +540,270 @@
       </div>
     </div>
 
-    <div class="acciones">
-      <button
-        class="primario"
-        type="button"
-        onclick={elegirCarpeta}
-        disabled={!hayBackend || syncOcupado}
-      >
-        {sync?.configurada ? 'Cambiar carpeta' : 'Elegir carpeta'}
-      </button>
-      <button
-        class="secundario"
-        type="button"
-        onclick={sincronizar}
-        disabled={!hayBackend || syncOcupado || !sync?.configurada}
-      >
-        {syncOcupado ? 'Sincronizando…' : 'Sincronizar ahora'}
-      </button>
-      {#if sync?.configurada}
-        <button
-          class="peligro"
-          type="button"
-          onclick={quitarCarpeta}
-          disabled={syncOcupado}
-        >
-          Quitar carpeta
-        </button>
+    <div class="bloque">
+      <h3>Supabase</h3>
+
+      {#if sync?.modo === 'supabase' && !editandoSupabase}
+        <p class="ayuda">
+          Conectado como <strong>{sync.supabase_email || 'usuario'}</strong> a
+          <code>{sync.supabase_url}</code>.
+        </p>
+        <div class="acciones">
+          <button
+            class="secundario"
+            type="button"
+            onclick={() => (editandoSupabase = true)}
+            disabled={syncOcupado}
+          >
+            Cambiar cuenta
+          </button>
+          <button
+            class="peligro"
+            type="button"
+            onclick={salirSupabase}
+            disabled={syncOcupado}
+          >
+            Cerrar sesión
+          </button>
+        </div>
+      {:else}
+        <p class="ayuda">
+          Crea un proyecto en Supabase, ejecuta <code>supabase/schema.sql</code> y
+          pega la URL del proyecto y la <strong>publishable key</strong> (la
+          antigua <code>anon</code>). La misma cuenta sirve para el PC y el
+          teléfono.
+        </p>
+        <div class="sync-nombre">
+          {#if SUPABASE_PRECONFIGURADO}
+            <p class="ayuda">
+              Proyecto configurado por la app:
+              <code>{supabaseUrl}</code>.
+            </p>
+          {:else}
+            <label for="supabase-url">Project URL</label>
+            <input
+              id="supabase-url"
+              type="url"
+              bind:value={supabaseUrl}
+              placeholder="https://xxxx.supabase.co"
+              disabled={!hayBackend || syncOcupado}
+            />
+            <label for="supabase-anon">Publishable key (o anon legacy)</label>
+            <input
+              id="supabase-anon"
+              type="password"
+              bind:value={supabaseAnon}
+              placeholder="sb_publishable_... o eyJ..."
+              disabled={!hayBackend || syncOcupado}
+            />
+          {/if}
+          <label for="supabase-email">Email</label>
+          <input
+            id="supabase-email"
+            type="email"
+            bind:value={supabaseEmail}
+            placeholder="tu@email.com"
+            disabled={!hayBackend || syncOcupado}
+          />
+          <label for="supabase-password">Contraseña</label>
+          <input
+            id="supabase-password"
+            type="password"
+            bind:value={supabasePassword}
+            placeholder="••••••••"
+            disabled={!hayBackend || syncOcupado}
+          />
+        </div>
+        <div class="acciones">
+          <button
+            class="primario"
+            type="button"
+            onclick={iniciarSupabase}
+            disabled={!hayBackend || syncOcupado}
+          >
+            Iniciar sesión
+          </button>
+          {#if SUPABASE_PERMITE_REGISTRO}
+            <button
+              class="secundario"
+              type="button"
+              onclick={registrarSupabase}
+              disabled={!hayBackend || syncOcupado}
+            >
+              Crear cuenta
+            </button>
+          {/if}
+          {#if sync?.modo === 'supabase'}
+            <button
+              class="secundario"
+              type="button"
+              onclick={() => (editandoSupabase = false)}
+              disabled={syncOcupado}
+            >
+              Cancelar
+            </button>
+          {/if}
+        </div>
+        {#if !SUPABASE_PERMITE_REGISTRO}
+          <p class="ayuda">
+            Las cuentas las crea el administrador. Pide tus credenciales para
+            iniciar sesión.
+          </p>
+        {/if}
       {/if}
+    </div>
+
+    <details class="avanzado" open={sync?.modo === 'nube'}>
+      <summary>Cloudflare Worker (alternativa)</summary>
+      <p class="ayuda">Se usa solo si Supabase no está conectado.</p>
+
+      <div class="bloque">
+        {#if sync?.modo === 'nube' && !editandoNube}
+          <p class="ayuda">
+            Conectado a <code>{sync.nube_url}</code>. La app sube su snapshot y
+            recibe los de los demás cada 15 segundos.
+          </p>
+          <div class="acciones">
+            <button
+              class="secundario"
+              type="button"
+              onclick={() => (editandoNube = true)}
+              disabled={syncOcupado}
+            >
+              Cambiar URL o token
+            </button>
+            <button
+              class="peligro"
+              type="button"
+              onclick={desconectarNube}
+              disabled={syncOcupado}
+            >
+              Desconectar nube
+            </button>
+          </div>
+        {:else}
+          <p class="ayuda">
+            Pega la URL del Worker y el token que definiste con
+            <code>wrangler secret put SYNC_TOKEN</code>.
+          </p>
+          <div class="sync-nombre">
+            <label for="nube-url">URL del Worker</label>
+            <input
+              id="nube-url"
+              type="url"
+              bind:value={nubeUrl}
+              placeholder="https://rutas-sync.tu-cuenta.workers.dev"
+              disabled={!hayBackend || syncOcupado}
+            />
+            <label for="nube-token">Token</label>
+            <input
+              id="nube-token"
+              type="password"
+              bind:value={nubeToken}
+              placeholder="token secreto"
+              disabled={!hayBackend || syncOcupado}
+            />
+          </div>
+          <div class="acciones">
+            <button
+              class="primario"
+              type="button"
+              onclick={conectarNube}
+              disabled={!hayBackend || syncOcupado}
+            >
+              Conectar nube
+            </button>
+            {#if sync?.modo === 'nube'}
+              <button
+                class="secundario"
+                type="button"
+                onclick={() => (editandoNube = false)}
+                disabled={syncOcupado}
+              >
+                Cancelar
+              </button>
+            {/if}
+          </div>
+        {/if}
+      </div>
+    </details>
+
+    {#if sync?.modo !== 'nube'}
+      <details class="avanzado">
+        <summary>Carpeta compartida (Syncthing / Nextcloud)</summary>
+        <p class="ayuda">
+          Alternativa sin nube: elige una carpeta que Syncthing mueva entre el PC
+          y el teléfono. En Android el selector del sistema pide permiso SAF.
+        </p>
+        <div class="acciones">
+          <button
+            class="secundario"
+            type="button"
+            onclick={elegirCarpeta}
+            disabled={!hayBackend || syncOcupado}
+          >
+            {sync?.modo === 'carpeta' || sync?.modo === 'saf'
+              ? 'Cambiar carpeta'
+              : 'Elegir carpeta'}
+          </button>
+          {#if sync?.modo === 'carpeta' || sync?.modo === 'saf'}
+            <button
+              class="peligro"
+              type="button"
+              onclick={quitarCarpeta}
+              disabled={syncOcupado}
+            >
+              Quitar carpeta
+            </button>
+          {/if}
+        </div>
+      </details>
+    {/if}
+
+    {#if sync?.configurada}
+      <div class="acciones">
+        <button
+          class="secundario"
+          type="button"
+          onclick={sincronizar}
+          disabled={!hayBackend || syncOcupado}
+        >
+          {syncOcupado ? 'Sincronizando…' : 'Sincronizar ahora'}
+        </button>
+      </div>
+    {/if}
+
+    <div class="bloque">
+      <h3>Respaldo manual</h3>
+      <p class="ayuda">
+        Exporta un JSON con viajes, vehículos y configuración. Si lo importás en
+        otro dispositivo, el merge no duplica nada.
+      </p>
+      <div class="acciones">
+        <button
+          class="secundario"
+          type="button"
+          onclick={exportarRespaldo}
+          disabled={!hayBackend || syncOcupado}
+        >
+          Exportar respaldo
+        </button>
+        <button
+          class="secundario"
+          type="button"
+          onclick={() => archivoRespaldo?.click()}
+          disabled={!hayBackend || syncOcupado}
+        >
+          Importar respaldo
+        </button>
+        <input
+          bind:this={archivoRespaldo}
+          type="file"
+          accept="application/json,.json"
+          onchange={importarRespaldo}
+          hidden
+        />
+      </div>
     </div>
 
     {#if syncMensaje}
@@ -365,10 +820,8 @@
     {/if}
 
     <p class="ayuda">
-      En el PC elige la carpeta que Syncthing comparte con el teléfono. En Android
-      el selector del sistema pide permiso sobre esa misma carpeta. La app
-      sincroniza sola cada 15 segundos y al volver a primer plano; el archivo se
-      llama <code>rutas-&lt;id&gt;.json</code> y cada dispositivo escribe solo el suyo.
+      El motor de fusión es local: cada dispositivo escribe su propio snapshot y
+      la app mezcla lo que llega. Funciona sin conexión y sin conflictos.
     </p>
   </section>
 </div>
@@ -645,5 +1098,28 @@
   .sync .ayuda {
     max-width: 760px;
     line-height: 1.5;
+  }
+
+  .bloque,
+  .avanzado {
+    border-top: 1px solid var(--borde);
+    padding-top: 1rem;
+    margin-top: 0.6rem;
+  }
+
+  .bloque h3 {
+    font-size: 0.86rem;
+    margin: 0 0 0.35rem;
+  }
+
+  .avanzado summary {
+    cursor: pointer;
+    font-size: 0.88rem;
+    font-weight: 650;
+    color: var(--texto-suave);
+  }
+
+  .avanzado[open] summary {
+    margin-bottom: 0.55rem;
   }
 </style>

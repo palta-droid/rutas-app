@@ -226,10 +226,17 @@ export async function plataforma(): Promise<string> {
   return invoke<string>('plataforma')
 }
 
-/** Identidad, volumen de datos y estado de la carpeta compartida. */
+/** Identidad, volumen de datos y estado del transporte. */
 export interface EstadoSincronizacion {
   configurada: boolean
-  carpeta: string
+  /** `nube`, `carpeta`, `saf` o `ninguno`. */
+  modo: string
+  /** URL de la nube o ruta de la carpeta. */
+  destino: string
+  nube_url: string
+  supabase_url: string
+  supabase_anon: string
+  supabase_email: string
   device_id: string
   device_name: string
   viajes: number
@@ -280,6 +287,54 @@ export async function elegirCarpetaSync(): Promise<EstadoSincronizacion> {
   return invoke<EstadoSincronizacion>('elegir_carpeta_sync')
 }
 
+/** Conecta con un Cloudflare Worker y sincroniza por primera vez. */
+export async function definirNubeSync(
+  url: string,
+  token: string,
+): Promise<EstadoSincronizacion> {
+  return invoke<EstadoSincronizacion>('definir_nube_sync', { url, token })
+}
+
+/** Desconecta la nube; no borra los snapshots del servidor. */
+export async function quitarNubeSync(): Promise<EstadoSincronizacion> {
+  return invoke<EstadoSincronizacion>('quitar_nube_sync')
+}
+
+/** Inicia sesión en Supabase (email/contraseña). */
+export async function supabaseLogin(
+  url: string,
+  anon: string,
+  email: string,
+  password: string,
+): Promise<EstadoSincronizacion> {
+  return invoke<EstadoSincronizacion>('supabase_login', {
+    url,
+    anon,
+    email,
+    password,
+  })
+}
+
+/** Crea la cuenta; si Supabase pide confirmar el email, lanza un error. */
+export async function supabaseRegistrar(
+  url: string,
+  anon: string,
+  email: string,
+  password: string,
+): Promise<EstadoSincronizacion> {
+  return invoke<EstadoSincronizacion>('supabase_registrar', {
+    url,
+    anon,
+    email,
+    password,
+  })
+}
+
+/** Cierra la sesión local de Supabase. */
+export async function supabaseLogout(): Promise<EstadoSincronizacion> {
+  return invoke<EstadoSincronizacion>('supabase_logout')
+}
+
 export async function definirCarpetaSync(
   ruta: string,
 ): Promise<EstadoSincronizacion> {
@@ -307,6 +362,13 @@ export async function exportarSync(
 
 export async function importarSync(ruta: string): Promise<ResumenSync> {
   return invoke<ResumenSync>('importar_sync', { ruta })
+}
+
+/** Importa un respaldo ya leído por el input de archivos del frontend. */
+export async function importarSyncTexto(
+  contenido: string,
+): Promise<ResumenSync> {
+  return invoke<ResumenSync>('importar_sync_texto', { contenido })
 }
 
 /**

@@ -17,11 +17,11 @@ pub mod vehiculos;
 pub mod viajes;
 
 pub use error::ErrorDb;
+pub use rusqlite::Connection;
 pub use ruta_sync::VERSION;
 pub use sync::{ResumenSync, Snapshot};
 pub use viajes::FiltroViajes;
 
-use rusqlite::Connection;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};

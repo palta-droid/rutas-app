@@ -10,6 +10,7 @@ mod entorno_grafico;
 mod export;
 mod saf;
 mod sincronizacion;
+mod supabase;
 
 use ruta_db::{Db, NOMBRE_ARCHIVO};
 use tauri::Manager;
@@ -35,11 +36,8 @@ pub fn run() {
             let db = Db::abrir(&ruta)
                 .map_err(|e| format!("no se pudo abrir {}: {e}", ruta.display()))?;
 
-            // En Android el setup corre en el hilo principal y SAF responde por
-            // el mismo hilo: el primer sync lo hace la UI al montar.
-            #[cfg(not(target_os = "android"))]
-            let _ = sincronizacion::sincronizar_si_configurada(&app.handle().clone(), &db);
-
+            // El primer sync lo dispara la UI al montar, fuera del setup: con la
+            // nube configurada, hacerlo aquí retrasaría la ventana.
             app.manage(db);
             sincronizacion::iniciar_bucle(app.handle().clone());
 
@@ -71,9 +69,15 @@ pub fn run() {
             commands::sync::elegir_carpeta_sync,
             commands::sync::definir_carpeta_sync,
             commands::sync::quitar_carpeta_sync,
+            commands::sync::definir_nube_sync,
+            commands::sync::quitar_nube_sync,
+            commands::sync::supabase_login,
+            commands::sync::supabase_registrar,
+            commands::sync::supabase_logout,
             commands::sync::sincronizar_ahora,
             commands::sync::exportar_sync,
             commands::sync::importar_sync,
+            commands::sync::importar_sync_texto,
         ])
         .run(tauri::generate_context!())
         .unwrap_or_else(|error| {

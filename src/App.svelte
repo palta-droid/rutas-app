@@ -21,7 +21,7 @@
   let salud = $state<Salud | null>(null)
 
   // La versión la informa el backend; si aún no respondió usamos la del Cargo.
-  const version = $derived(salud?.version ?? '0.1.0')
+  const version = $derived(salud?.version ?? '0.3.0')
 
   const secciones = [
     { id: 'panel', nombre: 'Panel', icono: '◧' },

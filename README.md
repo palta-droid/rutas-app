@@ -28,6 +28,13 @@ rutas-app/
 ├─ crates/ruta-sync/      # Fusión pura entre dispositivos (LWW + tombstones)
 │  ├─ src/lib.rs
 │  └─ tests/merge.rs
+├─ worker/                # Cloudflare Worker + KV para el modo nube
+│  ├─ src/index.js
+│  ├─ wrangler.toml.example
+│  └─ README.md
+├─ supabase/              # Esquema y guía del modo Supabase
+│  ├─ schema.sql
+│  └─ README.md
 ├─ src-tauri/             # Backend Tauri: inicializa la BD y expone comandos
 │  ├─ src/commands/
 │  ├─ src/export/         # CSV (csv) y PDF (printpdf)
@@ -144,18 +151,27 @@ Ambos exports respetan el rango de fechas elegido.
 
 ## Sincronización entre dispositivos
 
-Estado: **implementada** (esquema v2, merge, carpetas compartida y SAF en
-Android). Falta validarla en un teléfono físico.
+Estado: **implementada**. Hay tres transportes intercambiables:
+
+- **Supabase** (recomendado si vas a distribuir la app): Postgres + Auth, con
+  cuenta por usuario.
+- **Cloudflare Worker + KV** (recomendado para uso personal): sin cuentas por
+  usuario, un token compartido.
+- **Carpeta compartida** (Syncthing/Nextcloud): sin terceros ni cuentas.
+
+Además, el respaldo manual a JSON siempre está disponible.
+
+Falta validar el flujo completo en un teléfono físico.
 
 ### Cómo funciona
 
-Cada dispositivo escribe **su propio** archivo con todo su estado; la app lee los
-de los demás y los fusiona. Nadie escribe el archivo de otro, así que Syncthing
-no genera `.sync-conflict`.
+Cada dispositivo escribe **su propio** snapshot y la app mezcla los de los demás
+localmente. El servidor (o la carpeta) solo guarda JSON por dispositivo; no hay
+lógica de conflictos del lado del servidor.
 
 ```
 PC ──escribe──> rutas-<pc>.json ─┐
-                                 ├── carpeta compartida ──> merge en ambos
+                                 ├── Supabase / Worker / carpeta ──> merge local
 Android ─escribe> rutas-<phone>.json ─┘
 ```
 
@@ -169,49 +185,108 @@ El merge es idempotente y conmutativo (no importa el orden de llegada):
 | Configuración | Last write wins por clave. |
 | Empates | Desempata `updated_by` (id del dispositivo), así todos convergen. |
 
-Los relojes de los dispositivos deben estar razonablemente sincronizados: la
-versión se decide por `updated_at` (UTC). Si dos escrituras caen en el mismo
-milisegundo, gana el id de dispositivo, que es estable.
+Los relojes deben estar razonablemente sincronizados: la versión se decide por
+`updated_at` (UTC). Los decimales viajan como **texto** para no perder precisión.
 
-Los decimales viajan como **texto** en el JSON, igual que en SQLite, para no
-perder precisión.
+### Activarla con Supabase (recomendado)
 
-### Activarla
+1. Crea un proyecto gratuito y ejecuta [`supabase/schema.sql`](supabase/schema.sql)
+   siguiendo [`supabase/README.md`](supabase/README.md).
+2. En **Authentication → Providers → Email**, para uso personal desactiva
+   *Confirm email* (o confirma el correo antes de iniciar sesión).
+3. Copia **Project URL** y la **Publishable key** desde *Settings → API Keys*
+   (o desde el diálogo **Connect**). No uses la **Secret key**.
+4. En la app: **Configuración → Sincronización → Supabase**, pega la URL, la
+   publishable key, el email y la contraseña. Pulsa **Crear cuenta** la primera
+   vez o **Iniciar sesión**.
+5. Repite en el otro dispositivo con la misma cuenta.
 
-1. Instala Syncthing (o Syncthing-Fork en Android) en el PC y en el teléfono y
-   comparte una carpeta entre ambos.
-2. En la app: **Configuración → Sincronización → Elegir carpeta**.
-   - Escritorio: diálogo nativo del sistema.
-   - Android: selector SAF (`ACTION_OPEN_DOCUMENT_TREE`); la app pide permiso
-     persistente sobre esa carpeta.
-3. Listo. La app sincroniza al abrir, cada 15 segundos y al volver a primer
-   plano. El botón **Sincronizar ahora** fuerza un ciclo.
+La publishable key es pública; las políticas RLS de `snapshots` aíslan a cada
+usuario. La **Secret key** salta RLS y no debe usarse en la app.
 
-Cada archivo se llama `rutas-<device_id>.json`; no copies el `.sqlite3` a la
-carpeta compartida.
+Para **distribuir** la app, incluye la URL y la publishable key en el build:
+
+```bash
+cp .env.example .env
+# edita VITE_SUPABASE_URL y VITE_SUPABASE_PUBLISHABLE_KEY
+```
+
+En GitHub Actions, defínelas como **variables** del repositorio (Settings →
+Secrets and variables → Actions → Variables): `VITE_SUPABASE_URL`,
+`VITE_SUPABASE_PUBLISHABLE_KEY` y, si querés ocultar el registro,
+`VITE_SUPABASE_SIGNUP=0`. Si están vacías, la app permite configurar el
+proyecto a mano.
+
+Para un despliegue con varios usuarios:
+
+- Deja activada la confirmación de email en Supabase.
+- Si las cuentas las creas vos, desactiva *Allow new users to sign up* en
+  Supabase y usa `VITE_SUPABASE_SIGNUP=0` para ocultar **Crear cuenta**.
+- Todos los usuarios comparten tu proyecto y sus cuotas; RLS los aísla.
+
+### Alternativa: Cloudflare Worker
+
+Sin cuentas por usuario, pero tienes que desplegar el Worker una vez:
+
+1. Sigue [`worker/README.md`](worker/README.md). Obtendrás una URL
+   `https://rutas-sync.<cuenta>.workers.dev` y un token (`SYNC_TOKEN`).
+2. En la app: **Configuración → Sincronización → Cloudflare Worker**, pega URL y
+   token, y pulsa **Conectar nube**.
+3. Repite en el otro dispositivo con la misma URL y el mismo token.
+
+### Alternativa: carpeta compartida
+
+Sin nube, pero requiere Syncthing o Nextcloud:
+
+1. Comparte una carpeta entre el PC y el teléfono con Syncthing.
+2. En la app: **Configuración → Sincronización → Carpeta compartida**.
+   - Escritorio: diálogo nativo.
+   - Android: selector SAF (`ACTION_OPEN_DOCUMENT_TREE`), con permiso persistente.
+3. La app escribe `rutas-<device_id>.json` y lee los de los demás.
+
+No copies el `.sqlite3` a la carpeta compartida.
+
+### Respaldo manual
+
+En la misma pantalla, **Exportar respaldo** genera un JSON con viajes, vehículos,
+configuración y borrados; **Importar respaldo** lo fusiona. Sirve para mover los
+datos sin ningún proveedor, y el merge no duplica. En Android la exportación usa
+la hoja de compartir; la importación usa el selector de archivos del sistema.
+
+La app sincroniza al abrir, cada 15 segundos y al volver a primer plano. El botón
+**Sincronizar ahora** fuerza un ciclo. Para no gastar las 1.000 listas diarias del
+plan gratuito de Cloudflare KV, descubre dispositivos nuevos al abrir/manual y
+cada 5 minutos; el resto de ciclos usa la lista cacheada.
 
 ### Comandos
 
 | Comando | Qué hace |
 |---|---|
-| `estado_sincronizacion` | Carpeta, identidad, datos y último sync. |
+| `estado_sincronizacion` | Destino, identidad, datos y último sync. |
 | `definir_nombre_dispositivo` | Nombre legible ("PC Gabriel", "Pixel"). |
+| `supabase_login` / `supabase_registrar` / `supabase_logout` | Cuenta y sesión. |
+| `definir_nube_sync` / `quitar_nube_sync` | Conecta o desconecta el Worker. |
 | `elegir_carpeta_sync` | Abre el selector de carpeta y sincroniza. |
 | `definir_carpeta_sync` | Fija la ruta sin diálogo (escritorio). |
-| `quitar_carpeta_sync` | Desactiva el sync (en Android libera el permiso SAF). |
+| `quitar_carpeta_sync` | Desactiva la carpeta (en Android libera SAF). |
 | `sincronizar_ahora` | Fuerza un ciclo. |
-| `exportar_sync` / `importar_sync` | Respaldo manual en JSON. |
+| `exportar_sync` / `importar_sync` / `importar_sync_texto` | Respaldo manual. |
 
 `importar_sync` es defensivo: un archivo viejo no retrocede datos y un borrado ya
-sincronizado no resucita un viaje. El ciclo automático ignora archivos a medio
-escribir o corruptos y reintenta en la vuelta siguiente.
+sincronizado no resucita un viaje. El ciclo automático ignora snapshots corruptos
+y reintenta en la vuelta siguiente.
 
 ### Limitaciones
 
+- Supabase gratuito pausa el proyecto tras 7 días sin actividad; el primer
+  request lo despierta.
+- El plan gratuito de Cloudflare KV sobra para este volumen, pero el token es la
+  única protección del Worker: usa uno largo y no lo compartas.
+- Las credenciales (token del Worker o sesión de Supabase) se guardan en la
+  SQLite local del dispositivo, sin cifrar.
 - En Android la sincronización automática ocurre con la app abierta; el sistema
   puede suspender el hilo en segundo plano. Al reanudar se fuerza un ciclo.
-- Si Android revoca el permiso de la carpeta (por ejemplo al reinstalar), la app
-  lo detecta y hay que volver a elegirla.
+- Si Android revoca el permiso de la carpeta SAF, hay que volver a elegirla.
 - iOS queda pendiente de la fase 7.
 
 ## Defaults y vehículos
@@ -417,7 +492,7 @@ sumando líneas ya redondeadas, así el desglose siempre cuadra con el total.
 | 7. Reportes y export CSV/PDF | ✅ |
 | 8. Pulido e instalador | ✅ |
 | 9. Sync: esquema v2, merge y export/import JSON | ✅ |
-| 10. Sync automático (carpeta compartida + SAF) | ✅ (falta validar en Android físico) |
+| 10. Sync automático (Supabase + Worker + carpeta + respaldo) | ✅ (falta validar en Android físico) |
 
 Estado móvil:
 
@@ -429,8 +504,10 @@ Estado móvil:
 
 ## Pendientes
 
-- [ ] **Validar el sync en Android** — elegir carpeta con SAF, comprobar que
-      Syncthing mueve `rutas-<id>.json` y que los viajes llegan en ambos sentidos.
+- [ ] **Validar el sync en Android** — conectar Supabase (o Cloudflare/carpeta)
+      y comprobar que los viajes llegan en ambos sentidos.
+- [ ] **Crear el proyecto de Supabase** y ejecutar [`supabase/schema.sql`](supabase/schema.sql);
+      opcionalmente desplegar el Worker de [`worker/`](worker/README.md).
 - [ ] **iOS (fase 7)** — requiere **macOS con Xcode y CocoaPods**; no se puede
       compilar desde Windows/Linux. Falta: `tauri ios init`, hoja de compartir en
       iOS, safe areas/barra de estado, firma, TestFlight y App Store.
@@ -439,4 +516,4 @@ Estado móvil:
       versionado y probar el APK que genera.
 - [ ] Configurar los secretos de firma y subir el primer AAB a **Play Console**
       (internal testing).
-- [ ] Subir la versión a **0.2.0** y publicar el tag de release.
+- [x] Subir la versión a **0.3.0** y publicar el tag de release.
