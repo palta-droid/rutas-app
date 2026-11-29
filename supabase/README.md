@@ -40,7 +40,8 @@ En **Settings → API Keys**:
 - **Project URL** → va en la app. También aparece en el diálogo **Connect** del
   dashboard. Es `https://<project-ref>.supabase.co`.
 - **Publishable key** (`sb_publishable_...`) → va en la app, en el campo
-  *Publishable key*. Es la sucesora de la antigua `anon key`.
+  *Clave pública* (dentro de **Configuración avanzada**). Es la sucesora de la
+  antigua `anon key`.
 
 **No uses la Secret key** (`sb_secret_...`): salta RLS y nunca debe ir en una app.
 
@@ -50,11 +51,13 @@ que Supabase las retire.
 
 ## 5. Conectar la app
 
-En **Configuración → Sincronización → Supabase**:
+En **Configuración → Sincronización → Tu cuenta**:
 
-1. Pega la URL y la anon key.
-2. Escribe email y contraseña.
-3. Pulsa **Crear cuenta** la primera vez, o **Iniciar sesión** si ya existe.
+1. Escribe email y contraseña.
+2. Pulsa **Crear cuenta** la primera vez, o **Iniciar sesión** si ya existe.
+
+Si el build no trae la configuración incluida, abre **Configuración avanzada** y
+pega la URL y la clave pública antes de iniciar sesión.
 
 Repite en el otro dispositivo con la misma cuenta. Cada uno escribe su propio
 snapshot y la app fusiona localmente.
@@ -72,11 +75,13 @@ cp .env.example .env
 ```
 
 En GitHub Actions, créalos como **variables del repositorio** (Settings →
-Secrets and variables → Actions → Variables) con los mismos nombres. El workflow
-de release y el de Android los pasan a Vite.
+Secrets and variables → Actions → pestaña **Variables**) con los mismos nombres.
+No uses **Environments** ni **Secrets**: los workflows leen `${{ vars.* }}`. El
+workflow de release y el de Android los pasan a Vite.
 
 Si están vacíos, la app deja configurar el proyecto a mano; útil para desarrollo
-o para quien quiera usar su propio Supabase.
+o para quien quiera usar su propio Supabase. Después de cambiar las variables hay
+que regenerar el build (re-ejecutar el workflow o sacar un tag nuevo).
 
 ### Cuentas en un build distribuido
 

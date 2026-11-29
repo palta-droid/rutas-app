@@ -34,7 +34,8 @@ rutas-app/
 ├─ src-tauri/             # Backend Tauri: inicializa la BD y expone comandos
 │  ├─ src/commands/
 │  ├─ src/export/         # CSV (csv) y PDF (printpdf)
-│  ├─ src/sincronizacion.rs # Transporte por carpeta compartida + bucle
+│  ├─ src/sincronizacion.rs # Transporte Supabase/carpeta + bucle
+│  ├─ src/supabase.rs     # Cuenta: auth, refresh y PostgREST
 │  ├─ src/saf.rs          # Puente con el selector SAF de Android
 │  ├─ capabilities/
 │  └─ tauri.conf.json
@@ -49,6 +50,7 @@ rutas-app/
 │     ├─ Desglose.svelte      # Tabla de costos reutilizable
 │     ├─ CampoNumero.svelte   # Input con sufijo y error inline
 │     ├─ numeros.ts           # Parseo/formateo de los inputs
+│     ├─ config.ts            # Valores de Supabase incluidos en el build
 │     └─ ipc.ts               # Puente tipado con los comandos Tauri
 ├─ Cargo.toml             # Workspace Rust
 └─ package.json
@@ -147,14 +149,19 @@ Ambos exports respetan el rango de fechas elegido.
 
 ## Sincronización entre dispositivos
 
-Estado: **implementada**. Hay dos transportes intercambiables:
+La app puede mantener el historial al día entre el PC y Android de dos maneras:
 
-- **Supabase** (recomendado): Postgres + Auth, con cuenta por usuario.
-- **Carpeta compartida** (Syncthing/Nextcloud): sin terceros ni cuentas.
+- **Tu cuenta** (Supabase por dentro): cada usuario inicia sesión y sus datos
+  quedan en la nube.
+- **Carpeta compartida** (Syncthing/Nextcloud): sin cuentas ni servidores
+  propios.
 
-Además, el respaldo manual a JSON siempre está disponible.
+Además, **Copia de seguridad** permite guardar y restaurar un archivo en
+cualquier momento.
 
-Falta validar el flujo completo en un teléfono físico.
+En la pantalla de Configuración los textos visibles son "Tu cuenta", "Carpeta
+compartida", "Guardar copia" y "Restaurar copia". El botón **Sincronizar ahora**
+está en el encabezado y sirve para cualquiera de los dos métodos.
 
 ### Cómo funciona
 
@@ -181,65 +188,94 @@ El merge es idempotente y conmutativo (no importa el orden de llegada):
 Los relojes deben estar razonablemente sincronizados: la versión se decide por
 `updated_at` (UTC). Los decimales viajan como **texto** para no perder precisión.
 
-### Activarla con Supabase (recomendado)
+### Puesta en marcha con cuenta (Supabase)
 
 1. Crea un proyecto gratuito y ejecuta [`supabase/schema.sql`](supabase/schema.sql)
    siguiendo [`supabase/README.md`](supabase/README.md).
-2. En **Authentication → Providers → Email**, para uso personal desactiva
-   *Confirm email* (o confirma el correo antes de iniciar sesión).
+2. En **Authentication → Providers → Email**:
+   - Para uso personal, desactiva *Confirm email*.
+   - Para distribución, déjalo activado.
 3. Copia **Project URL** y la **Publishable key** desde *Settings → API Keys*
-   (o desde el diálogo **Connect**). No uses la **Secret key**.
-4. En la app: **Configuración → Sincronización → Supabase**, pega la URL, la
-   publishable key, el email y la contraseña. Pulsa **Crear cuenta** la primera
-   vez o **Iniciar sesión**.
+   (o el diálogo **Connect**). No uses la **Secret key**.
+4. Abre la app en **Configuración → Sincronización → Tu cuenta** y pulsa
+   **Crear cuenta** o **Iniciar sesión**.
 5. Repite en el otro dispositivo con la misma cuenta.
 
 La publishable key es pública; las políticas RLS de `snapshots` aíslan a cada
 usuario. La **Secret key** salta RLS y no debe usarse en la app.
 
-Para **distribuir** la app, incluye la URL y la publishable key en el build:
+#### Build para desarrollo (configuración manual)
+
+Si el build no trae la configuración, la sección **Tu cuenta** muestra
+**Configuración avanzada** para pegar la URL y la clave una vez. Es el modo de
+desarrollo o para quien usa su propio proyecto.
+
+#### Build para distribución (configuración incluida)
+
+Incluye la URL y la publishable key en el build para que el usuario solo vea
+email y contraseña:
 
 ```bash
 cp .env.example .env
-# edita VITE_SUPABASE_URL y VITE_SUPABASE_PUBLISHABLE_KEY
+# VITE_SUPABASE_URL=https://xxxx.supabase.co
+# VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+# VITE_SUPABASE_SIGNUP=1
 ```
 
-En GitHub Actions, defínelas como **variables** del repositorio (Settings →
-Secrets and variables → Actions → Variables): `VITE_SUPABASE_URL`,
-`VITE_SUPABASE_PUBLISHABLE_KEY` y, si querés ocultar el registro,
-`VITE_SUPABASE_SIGNUP=0`. Si están vacías, la app permite configurar el
-proyecto a mano.
+En GitHub, cárgalas como **variables del repositorio**:
+
+**Settings → Secrets and variables → Actions → pestaña Variables**
+
+- `VITE_SUPABASE_URL`
+- `VITE_SUPABASE_PUBLISHABLE_KEY`
+- `VITE_SUPABASE_SIGNUP` (`1` muestra "Crear cuenta"; `0` lo oculta)
+
+> No van en **Environments** ni en **Secrets**. Los workflows las leen con
+> `${{ vars.VITE_SUPABASE_URL }}`. Tampoco hace falta crear un Environment.
+
+Si están vacías, el build funciona pero muestra **Configuración avanzada**. Si
+el build tiene valores viejos, hay que regenerarlo después de cambiarlas.
 
 Para un despliegue con varios usuarios:
 
-- Deja activada la confirmación de email en Supabase.
+- Deja activada la confirmación de email.
 - Si las cuentas las creas vos, desactiva *Allow new users to sign up* en
-  Supabase y usa `VITE_SUPABASE_SIGNUP=0` para ocultar **Crear cuenta**.
+  Supabase y usa `VITE_SUPABASE_SIGNUP=0`.
 - Todos los usuarios comparten tu proyecto y sus cuotas; RLS los aísla.
 
-### Alternativa: carpeta compartida
+### Carpeta compartida
 
-Sin cuentas ni servidores, pero requiere Syncthing o Nextcloud:
+Siempre está visible en Configuración. No requiere cuenta, pero sí Syncthing o
+Nextcloud:
 
-1. Comparte una carpeta entre el PC y el teléfono con Syncthing.
-2. En la app: **Configuración → Sincronización → Carpeta compartida**.
+1. Comparte una carpeta entre el PC y el teléfono.
+2. En la app: **Configuración → Sincronización → Carpeta compartida → Elegir
+   carpeta**.
    - Escritorio: diálogo nativo.
    - Android: selector SAF (`ACTION_OPEN_DOCUMENT_TREE`), con permiso persistente.
 3. La app escribe `rutas-<device_id>.json` y lee los de los demás.
 
-No copies el `.sqlite3` a la carpeta compartida.
+Elegir una carpeta cambia el método activo y cierra la sesión de la cuenta. No
+copies el `.sqlite3` a la carpeta compartida.
 
-### Respaldo manual
+### Copia de seguridad
 
-En la misma pantalla, **Exportar respaldo** genera un JSON con viajes, vehículos,
-configuración y borrados; **Importar respaldo** lo fusiona. Sirve para mover los
-datos sin ningún proveedor, y el merge no duplica. En Android la exportación usa
-la hoja de compartir; la importación usa el selector de archivos del sistema.
+En la misma pantalla:
+
+- **Guardar copia** genera un JSON con viajes, vehículos, configuración y
+  borrados.
+- **Restaurar copia** lo fusiona con los datos actuales. No duplica y un archivo
+  viejo no retrocede datos.
+
+En Android la exportación usa la hoja de compartir; la restauración usa el
+selector de archivos del sistema. Funciona sin cuenta y sin carpeta.
+
+### Cuándo sincroniza
 
 La app sincroniza al abrir, cada 15 segundos y al volver a primer plano. El botón
 **Sincronizar ahora** fuerza un ciclo. Para no listar dispositivos en cada
-vuelta, la app los descubre al abrir/manual y cada 5 minutos; el resto de ciclos
-usa la lista cacheada.
+vuelta, los descubre al abrir/manual y cada 5 minutos; el resto de ciclos usa la
+lista cacheada.
 
 ### Comandos
 
@@ -252,11 +288,21 @@ usa la lista cacheada.
 | `definir_carpeta_sync` | Fija la ruta sin diálogo (escritorio). |
 | `quitar_carpeta_sync` | Desactiva la carpeta (en Android libera SAF). |
 | `sincronizar_ahora` | Fuerza un ciclo. |
-| `exportar_sync` / `importar_sync` / `importar_sync_texto` | Respaldo manual. |
+| `exportar_sync` / `importar_sync` / `importar_sync_texto` | Copia de seguridad. |
 
 `importar_sync` es defensivo: un archivo viejo no retrocede datos y un borrado ya
 sincronizado no resucita un viaje. El ciclo automático ignora snapshots corruptos
 y reintenta en la vuelta siguiente.
+
+### Problemas frecuentes
+
+| Síntoma | Causa y solución |
+|---|---|
+| Aparece **Configuración avanzada** | El build no tiene `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY`. Cárgalas en las variables del repositorio y regenerá el build. |
+| No aparece **Crear cuenta** | `VITE_SUPABASE_SIGNUP=0` o los registros están desactivados en Supabase. |
+| "Tu sesión expiró" | Volvé a iniciar sesión. |
+| "No se pudo conectar" | Revisá internet o si el proyecto de Supabase está pausado. |
+| Los datos no aparecen en el otro equipo | Pulsá **Sincronizar ahora** en ambos; revisá que usen la misma cuenta o carpeta. |
 
 ### Limitaciones
 
@@ -298,9 +344,30 @@ Ubuntu, Windows y macOS y adjunta los artefactos a una release **draft** al
 publicar un tag:
 
 ```bash
-git tag v0.1.0
-git push origin v0.1.0
+git tag -a v0.3.7 -m "Rutas App 0.3.7"
+git push origin v0.3.7
 ```
+
+### Reconstruir una release con variables nuevas
+
+Las variables del repositorio se leen **al ejecutar** el workflow. Si cambiaste
+`VITE_SUPABASE_*`, la release anterior no se actualiza sola.
+
+**Reutilizar el mismo tag:**
+
+1. **Actions → Release → ejecución del tag → Re-run all jobs**.
+2. Si falla porque el borrador ya tiene archivos con el mismo nombre, elimina
+   primero ese borrador en **Releases** (el tag no se borra) y vuelve a ejecutar.
+
+**Versión nueva (recomendado si la release anterior ya está publicada):**
+
+1. Sube la versión en `package.json`, `Cargo.toml` y `src-tauri/tauri.conf.json`
+   (y el `versionCode` de Android).
+2. Commit, tag y push con el ejemplo de arriba.
+3. El workflow genera una release nueva sin tocar la anterior.
+
+Para Android, el workflow **Android** también se puede lanzar a mano desde
+**Actions → Android → Run workflow** (`apk-debug` o `aab-release`).
 
 ## Móvil (en desarrollo)
 
@@ -332,13 +399,13 @@ release.
 
 Integración móvil:
 
-- **Botón/gesto atrás**: cierra la hoja "Más"; si no está abierta, vuelve al
-  Panel; en el Panel sale de la app (permiso `core:app:allow-exit`).
+- **Botón/gesto atrás**: cierra la hoja "Más"; si no está abierta, vuelve a
+  Inicio; en Inicio sale de la app (permiso `core:app:allow-exit`).
 - **Rotación**: el layout móvil se usa hasta 900 px de ancho, así que también
   cubre tablet y teléfono en horizontal.
 - **Safe areas**: `viewport-fit=cover` + `env(safe-area-inset-*)` en la barra
   inferior y el contenido.
-- **Ciclo de vida**: al volver del segundo plano (`tauri://resumed`) el Panel
+- **Ciclo de vida**: al volver del segundo plano (`tauri://resumed`) Inicio
   refresca sus estadísticas.
 
 Ajustes nativos opcionales después de `npm run android:init`:
@@ -486,7 +553,8 @@ Estado móvil:
 
 - [ ] **Validar el sync en Android** — conectar Supabase (o una carpeta) y
       comprobar que los viajes llegan en ambos sentidos.
-- [ ] **Crear el proyecto de Supabase** y ejecutar [`supabase/schema.sql`](supabase/schema.sql).
+- [x] Crear el proyecto de Supabase, ejecutar [`supabase/schema.sql`](supabase/schema.sql)
+      y cargar `VITE_SUPABASE_*` en GitHub.
 - [ ] **iOS (fase 7)** — requiere **macOS con Xcode y CocoaPods**; no se puede
       compilar desde Windows/Linux. Falta: `tauri ios init`, hoja de compartir en
       iOS, safe areas/barra de estado, firma, TestFlight y App Store.
