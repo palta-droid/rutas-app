@@ -21,10 +21,10 @@
   let salud = $state<Salud | null>(null)
 
   // La versión la informa el backend; si aún no respondió usamos la del Cargo.
-  const version = $derived(salud?.version ?? '0.3.5')
+  const version = $derived(salud?.version ?? '0.3.6')
 
   const secciones = [
-    { id: 'panel', nombre: 'Panel', icono: '◧' },
+    { id: 'panel', nombre: 'Inicio', icono: '◧' },
     { id: 'calculadora', nombre: 'Calculadora', icono: '▤' },
     { id: 'historial', nombre: 'Historial', icono: '▥' },
     { id: 'vehiculos', nombre: 'Vehículos', icono: '▦' },
@@ -34,7 +34,7 @@
 
   const titulos: Record<Vista, { titulo: string; subtitulo: string }> = {
     panel: {
-      titulo: 'Panel',
+      titulo: 'Inicio',
       subtitulo: 'Resumen de tu operación y accesos rápidos.',
     },
     calculadora: {

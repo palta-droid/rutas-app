@@ -495,4 +495,4 @@ Estado móvil:
       versionado y probar el APK que genera.
 - [ ] Configurar los secretos de firma y subir el primer AAB a **Play Console**
       (internal testing).
-- [x] Subir la versión a **0.3.5** y publicar el tag de release.
+- [x] Subir la versión a **0.3.6** y publicar el tag de release.
