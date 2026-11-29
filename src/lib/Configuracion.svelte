@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { save } from '@tauri-apps/plugin-dialog'
+  import { open, save } from '@tauri-apps/plugin-dialog'
   import { shareFile } from '@choochmeque/tauri-plugin-sharekit-api'
   import CampoNumero from './CampoNumero.svelte'
   import {
@@ -12,12 +12,15 @@
   import { numeroDeTexto, textoDeNumero } from './numeros'
   import {
     definirNombreDispositivo,
+    definirCarpetaSync,
+    elegirCarpetaSync,
     enTauri,
     estadoSincronizacion,
     exportarSync,
     guardarConfiguracion,
     importarSyncTexto,
     obtenerConfiguracion,
+    quitarCarpetaSync,
     sincronizarAhora,
     supabaseLogin,
     supabaseLogout,
@@ -156,6 +159,49 @@
     }
     await cargarSync()
   })
+
+  async function elegirCarpeta() {
+    if (syncOcupado) return
+    syncOcupado = true
+    syncError = ''
+    syncMensaje = ''
+    try {
+      if (sync?.plataforma === 'android' || sync?.plataforma === 'ios') {
+        sync = await elegirCarpetaSync()
+      } else {
+        const ruta = await open({
+          directory: true,
+          multiple: false,
+          title: 'Elegir carpeta de sincronización',
+        })
+        if (typeof ruta !== 'string') return
+        sync = await definirCarpetaSync(ruta)
+      }
+      nombreDispositivo = sync.device_name
+      syncMensaje = sync.configurada
+        ? 'Carpeta lista. La sincronización automática queda activada.'
+        : ''
+    } catch (e) {
+      syncError = mensajeDeError(e)
+    } finally {
+      syncOcupado = false
+    }
+  }
+
+  async function quitarCarpeta() {
+    if (syncOcupado) return
+    syncOcupado = true
+    syncError = ''
+    syncMensaje = ''
+    try {
+      sync = await quitarCarpetaSync()
+      syncMensaje = 'Carpeta desactivada.'
+    } catch (e) {
+      syncError = mensajeDeError(e)
+    } finally {
+      syncOcupado = false
+    }
+  }
 
   async function sincronizar() {
     if (syncOcupado || !sync?.configurada) return
@@ -604,6 +650,37 @@
           </p>
         {/if}
       {/if}
+    </div>
+
+    <div class="bloque">
+      <h3>Carpeta compartida</h3>
+      <p class="ayuda">
+        También puedes usar una carpeta que ya compartas entre tus equipos en
+        lugar de la cuenta. En Android, el sistema pedirá permiso para acceder a
+        ella.
+      </p>
+      <div class="acciones">
+        <button
+          class="secundario"
+          type="button"
+          onclick={elegirCarpeta}
+          disabled={!hayBackend || syncOcupado}
+        >
+          {sync?.modo === 'carpeta' || sync?.modo === 'saf'
+            ? 'Cambiar carpeta'
+            : 'Elegir carpeta'}
+        </button>
+        {#if sync?.modo === 'carpeta' || sync?.modo === 'saf'}
+          <button
+            class="peligro"
+            type="button"
+            onclick={quitarCarpeta}
+            disabled={syncOcupado}
+          >
+            Quitar carpeta
+          </button>
+        {/if}
+      </div>
     </div>
 
     <div class="bloque">
