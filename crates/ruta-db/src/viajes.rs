@@ -6,8 +6,9 @@
 use crate::error::ErrorDb;
 use crate::valor::{booleano, decimal, texto};
 use rusqlite::types::Value;
-use rusqlite::{params, params_from_iter, Connection, Row};
+use rusqlite::{params, params_from_iter, Connection, OptionalExtension, Row};
 use ruta_core::{CostoAdicional, Viaje};
+use ruta_sync::Entidad;
 use serde::{Deserialize, Serialize};
 
 const CAMPOS: &str = "id, fecha, origen, destino, vehiculo_id, distancia_km, \
@@ -91,7 +92,10 @@ fn desde_fila(fila: &Row<'_>) -> Result<Viaje, ErrorDb> {
     })
 }
 
-fn adicionales_de(con: &Connection, viaje_id: i64) -> Result<Vec<CostoAdicional>, ErrorDb> {
+pub(crate) fn adicionales_de(
+    con: &Connection,
+    viaje_id: i64,
+) -> Result<Vec<CostoAdicional>, ErrorDb> {
     let mut stmt = con.prepare(
         "SELECT concepto, monto FROM viajes_costos_adicionales
           WHERE viaje_id = ?1 ORDER BY id",
@@ -115,7 +119,7 @@ fn adicionales_de(con: &Connection, viaje_id: i64) -> Result<Vec<CostoAdicional>
     Ok(adicionales)
 }
 
-fn insertar_adicionales(
+pub(crate) fn insertar_adicionales(
     con: &Connection,
     viaje_id: i64,
     adicionales: &[CostoAdicional],
@@ -141,6 +145,19 @@ fn insertar_adicionales(
 pub fn guardar(con: &mut Connection, viaje: &Viaje) -> Result<i64, ErrorDb> {
     ErrorDb::validar(viaje.validar())?;
 
+    let dispositivo = crate::sync::dispositivo_id(con)?;
+    let uuid = uuid::Uuid::new_v4().to_string();
+    let vehiculo_uuid: Option<String> = match viaje.vehiculo_id {
+        Some(id) => con
+            .query_row(
+                "SELECT uuid FROM vehiculos WHERE id = ?1",
+                params![id],
+                |fila| fila.get(0),
+            )
+            .optional()?,
+        None => None,
+    };
+
     let tx = con.transaction()?;
     tx.execute(
         "INSERT INTO viajes (
@@ -150,10 +167,12 @@ pub fn guardar(con: &mut Connection, viaje: &Viaje) -> Result<i64, ErrorDb> {
              recargo_nocturno_pct, es_nocturno,
              litros, costo_combustible, costo_conduccion,
              costos_adicionales_total, costo_total, ganancia,
-             recargo_nocturno, precio_final, notas
+             recargo_nocturno, precio_final, notas,
+             uuid, updated_at, updated_by, vehiculo_uuid
          ) VALUES (
              ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12,
-             ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21
+             ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21,
+             ?22, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), ?23, ?24
          )",
         params![
             viaje.fecha,
@@ -177,6 +196,9 @@ pub fn guardar(con: &mut Connection, viaje: &Viaje) -> Result<i64, ErrorDb> {
             texto(viaje.recargo_nocturno),
             texto(viaje.precio_final),
             viaje.notas.trim(),
+            uuid,
+            dispositivo,
+            vehiculo_uuid,
         ],
     )?;
 
@@ -250,8 +272,29 @@ pub fn contar(con: &Connection, filtro: &FiltroViajes) -> Result<i64, ErrorDb> {
     Ok(con.query_row(&sql, params_from_iter(valores), |fila| fila.get(0))?)
 }
 
-/// Borra un viaje. Sus costos adicionales caen por `ON DELETE CASCADE`.
+/// Borra un viaje y sus costos adicionales.
+///
+/// Deja un tombstone para que el borrado se propague en el próximo sync.
 pub fn eliminar(con: &Connection, id: i64) -> Result<bool, ErrorDb> {
-    let filas = con.execute("DELETE FROM viajes WHERE id = ?1", params![id])?;
-    Ok(filas > 0)
+    let uuid: Option<String> = con
+        .query_row(
+            "SELECT uuid FROM viajes WHERE id = ?1",
+            params![id],
+            |fila| fila.get(0),
+        )
+        .optional()?;
+    let Some(uuid) = uuid else {
+        return Ok(false);
+    };
+
+    let dispositivo = crate::sync::dispositivo_id(con)?;
+    let tx = con.unchecked_transaction()?;
+    let filas = tx.execute("DELETE FROM viajes WHERE id = ?1", params![id])?;
+    if filas == 0 {
+        return Ok(false);
+    }
+    crate::sync::registrar_tombstone(&tx, Entidad::Viaje, &uuid, &dispositivo)?;
+    tx.commit()?;
+
+    Ok(true)
 }

@@ -5,6 +5,19 @@
 # For more details, see
 #   http://developer.android.com/guide/developing/tools/proguard.html
 
+# El plugin de sincronización se carga por reflexión desde Rust y usa
+# anotaciones de Tauri; sin estas reglas el release lo ofusca y falla.
+-keep class cl.apprutas.desktop.SafPlugin { *; }
+-keep class cl.apprutas.desktop.LeerArgs { *; }
+-keep class cl.apprutas.desktop.EscribirArgs { *; }
+-keepclassmembers class * {
+    @app.tauri.annotation.Command <methods>;
+}
+-keepclassmembers class * {
+    @app.tauri.annotation.ActivityCallback <methods>;
+}
+-keep @app.tauri.annotation.TauriPlugin class * { *; }
+
 # If your project uses WebView with JS, uncomment the following
 # and specify the fully qualified class name to the JavaScript interface
 # class:

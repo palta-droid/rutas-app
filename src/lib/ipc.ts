@@ -226,6 +226,89 @@ export async function plataforma(): Promise<string> {
   return invoke<string>('plataforma')
 }
 
+/** Identidad, volumen de datos y estado de la carpeta compartida. */
+export interface EstadoSincronizacion {
+  configurada: boolean
+  carpeta: string
+  device_id: string
+  device_name: string
+  viajes: number
+  vehiculos: number
+  tombstones: number
+  ultimo_sync: string | null
+  plataforma: string
+}
+
+/** Resultado de exportar el snapshot a un archivo. */
+export interface ExportacionSync {
+  ruta: string
+  viajes: number
+  vehiculos: number
+}
+
+/** Resultado de aplicar un snapshot externo. */
+export interface ResumenSync {
+  viajes: number
+  vehiculos: number
+  configuracion: number
+  borrados: number
+  omitidos: number
+}
+
+/** Resultado de un ciclo de sincronización por carpeta. */
+export interface ResumenSincronizacion {
+  archivos: number
+  viajes: number
+  vehiculos: number
+  configuracion: number
+  borrados: number
+  omitidos: number
+  escribio: boolean
+  fecha: string
+}
+
+export async function estadoSincronizacion(): Promise<EstadoSincronizacion> {
+  return invoke<EstadoSincronizacion>('estado_sincronizacion')
+}
+
+export async function definirNombreDispositivo(nombre: string): Promise<void> {
+  return invoke<void>('definir_nombre_dispositivo', { nombre })
+}
+
+/** Abre el selector nativo (carpeta en escritorio, SAF en Android). */
+export async function elegirCarpetaSync(): Promise<EstadoSincronizacion> {
+  return invoke<EstadoSincronizacion>('elegir_carpeta_sync')
+}
+
+export async function definirCarpetaSync(
+  ruta: string,
+): Promise<EstadoSincronizacion> {
+  return invoke<EstadoSincronizacion>('definir_carpeta_sync', { ruta })
+}
+
+export async function quitarCarpetaSync(): Promise<EstadoSincronizacion> {
+  return invoke<EstadoSincronizacion>('quitar_carpeta_sync')
+}
+
+/** Fuerza un ciclo; la UI lo llama al abrir, al reanudar y con el botón. */
+export async function sincronizarAhora(): Promise<ResumenSincronizacion> {
+  return invoke<ResumenSincronizacion>('sincronizar_ahora')
+}
+
+/**
+ * Con `ruta = null` escribe en la caché de la app con el nombre
+ * `rutas-<device_id>.json`; es el archivo que se copia a la carpeta compartida.
+ */
+export async function exportarSync(
+  ruta: string | null,
+): Promise<ExportacionSync> {
+  return invoke<ExportacionSync>('exportar_sync', { ruta })
+}
+
+export async function importarSync(ruta: string): Promise<ResumenSync> {
+  return invoke<ResumenSync>('importar_sync', { ruta })
+}
+
 /**
  * Con `ruta = null` el backend escribe en la caché de la app y devuelve la ruta;
  * es el flujo de móvil, donde no existe diálogo de guardar.

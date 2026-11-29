@@ -11,8 +11,9 @@ Llevar la app a **Android** (primero) e **iOS** (después), manteniendo **una so
 - El frontend Svelte es el mismo, con un layout adaptativo.
 - **No** se reescribe en Flutter, React Native ni Dioxus.
 
-Fuera de alcance por ahora: login, sincronización entre dispositivos, mapas/geolocalización,
-notificaciones push y pagos dentro de la app.
+Fuera de alcance por ahora: login, sincronización automática (implementada; falta
+validarla en un dispositivo), mapas/geolocalización, notificaciones push y pagos
+dentro de la app.
 
 ## 2. Auditoría del estado actual
 

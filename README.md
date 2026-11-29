@@ -19,13 +19,20 @@ rutas-app/
 │  └─ tests/formulas.rs
 ├─ crates/ruta-db/        # Persistencia SQLite (sin Tauri)
 │  ├─ migrations/0001_inicial.sql
+│  ├─ migrations/0002_sincronizacion.sql
 │  ├─ src/vehiculos.rs
 │  ├─ src/viajes.rs
 │  ├─ src/configuracion.rs
+│  ├─ src/sync.rs         # Exportar/aplicar snapshots entre dispositivos
 │  └─ tests/persistencia.rs
+├─ crates/ruta-sync/      # Fusión pura entre dispositivos (LWW + tombstones)
+│  ├─ src/lib.rs
+│  └─ tests/merge.rs
 ├─ src-tauri/             # Backend Tauri: inicializa la BD y expone comandos
 │  ├─ src/commands/
 │  ├─ src/export/         # CSV (csv) y PDF (printpdf)
+│  ├─ src/sincronizacion.rs # Transporte por carpeta compartida + bucle
+│  ├─ src/saf.rs          # Puente con el selector SAF de Android
 │  ├─ capabilities/
 │  └─ tauri.conf.json
 ├─ src/                   # Frontend Svelte 5 + TypeScript
@@ -70,6 +77,13 @@ en el directorio de datos de Tauri: `.../cl.apprutas.desktop/rutas.sqlite3`.
   una sola transacción.
 - **El backend recalcula**: `guardar_viaje` recibe las variables de entrada y
   arma el snapshot con `ruta-core`; el frontend no puede inyectar montos.
+- **Metadatos de sync (v2)**: cada fila guarda un `uuid` estable entre
+  dispositivos, `updated_at` y `updated_by`; los viajes además guardan
+  `vehiculo_uuid` para no depender de los ids locales.
+- **Borrados**: se siguen borrando de verdad (con cascada), pero queda un
+  registro en `sync_tombstones` para propagar la eliminación.
+- **Identidad**: `sync_estado` guarda `device_id` (UUID de la instalación) y
+  `device_name`. Se crea sola la primera vez que se escribe.
 
 ## UI
 
@@ -128,6 +142,78 @@ ganancia, viajes, distancia, combustible y promedios, más una tabla por mes.
 
 Ambos exports respetan el rango de fechas elegido.
 
+## Sincronización entre dispositivos
+
+Estado: **implementada** (esquema v2, merge, carpetas compartida y SAF en
+Android). Falta validarla en un teléfono físico.
+
+### Cómo funciona
+
+Cada dispositivo escribe **su propio** archivo con todo su estado; la app lee los
+de los demás y los fusiona. Nadie escribe el archivo de otro, así que Syncthing
+no genera `.sync-conflict`.
+
+```
+PC ──escribe──> rutas-<pc>.json ─┐
+                                 ├── carpeta compartida ──> merge en ambos
+Android ─escribe> rutas-<phone>.json ─┘
+```
+
+El merge es idempotente y conmutativo (no importa el orden de llegada):
+
+| Entidad | Regla |
+|---|---|
+| Viajes | Inmutables: si falta el `uuid` se inserta; si existe, gana `updated_at`. |
+| Borrados | Tombstone con `updated_at`; el más nuevo gana. |
+| Vehículos | Last write wins por `updated_at`; `activo` es solo de UI. |
+| Configuración | Last write wins por clave. |
+| Empates | Desempata `updated_by` (id del dispositivo), así todos convergen. |
+
+Los relojes de los dispositivos deben estar razonablemente sincronizados: la
+versión se decide por `updated_at` (UTC). Si dos escrituras caen en el mismo
+milisegundo, gana el id de dispositivo, que es estable.
+
+Los decimales viajan como **texto** en el JSON, igual que en SQLite, para no
+perder precisión.
+
+### Activarla
+
+1. Instala Syncthing (o Syncthing-Fork en Android) en el PC y en el teléfono y
+   comparte una carpeta entre ambos.
+2. En la app: **Configuración → Sincronización → Elegir carpeta**.
+   - Escritorio: diálogo nativo del sistema.
+   - Android: selector SAF (`ACTION_OPEN_DOCUMENT_TREE`); la app pide permiso
+     persistente sobre esa carpeta.
+3. Listo. La app sincroniza al abrir, cada 15 segundos y al volver a primer
+   plano. El botón **Sincronizar ahora** fuerza un ciclo.
+
+Cada archivo se llama `rutas-<device_id>.json`; no copies el `.sqlite3` a la
+carpeta compartida.
+
+### Comandos
+
+| Comando | Qué hace |
+|---|---|
+| `estado_sincronizacion` | Carpeta, identidad, datos y último sync. |
+| `definir_nombre_dispositivo` | Nombre legible ("PC Gabriel", "Pixel"). |
+| `elegir_carpeta_sync` | Abre el selector de carpeta y sincroniza. |
+| `definir_carpeta_sync` | Fija la ruta sin diálogo (escritorio). |
+| `quitar_carpeta_sync` | Desactiva el sync (en Android libera el permiso SAF). |
+| `sincronizar_ahora` | Fuerza un ciclo. |
+| `exportar_sync` / `importar_sync` | Respaldo manual en JSON. |
+
+`importar_sync` es defensivo: un archivo viejo no retrocede datos y un borrado ya
+sincronizado no resucita un viaje. El ciclo automático ignora archivos a medio
+escribir o corruptos y reintenta en la vuelta siguiente.
+
+### Limitaciones
+
+- En Android la sincronización automática ocurre con la app abierta; el sistema
+  puede suspender el hilo en segundo plano. Al reanudar se fuerza un ciclo.
+- Si Android revoca el permiso de la carpeta (por ejemplo al reinstalar), la app
+  lo detecta y hay que volver a elegirla.
+- iOS queda pendiente de la fase 7.
+
 ## Defaults y vehículos
 
 La calculadora se precarga al abrirse: primero con la **configuración global**
@@ -182,6 +268,12 @@ En móvil la navegación pasa a una barra inferior (Inicio, Calcular, Historial,
 Más) y las tablas se muestran como tarjetas. La exportación CSV/PDF escribe en la
 caché de la app y abre la **hoja de compartir** del sistema (ShareKit); en
 escritorio se mantiene el diálogo de guardar.
+
+Sincronización en Android: no existe diálogo de carpetas, así que
+`gen/android/.../SafPlugin.kt` abre `ACTION_OPEN_DOCUMENT_TREE`, persiste el
+permiso y expone listar/leer/escribir a Rust (`src/saf.rs`). El plugin se carga
+por reflexión: las reglas de ProGuard de `proguard-rules.pro` lo mantienen en
+release.
 
 Integración móvil:
 
@@ -257,6 +349,11 @@ La base SQLite vive en el directorio de datos de la app (el identificador técni
 Para respaldar o mover los datos, copia ese archivo con la app cerrada. Si quieres
 empezar de cero, bórralo: al abrir la app se recrea con las migraciones.
 
+Para un respaldo que también sirva entre versiones y plataformas, usa
+`exportar_sync`: genera un JSON con viajes, vehículos, configuración y borrados.
+`importar_sync` lo fusiona sin duplicar. No copies el `.sqlite3` con la app
+abierta (WAL): usa el JSON o cierra la app primero.
+
 ## Problemas conocidos
 
 ### En WSL no abre la ventana (`Failed to initialize GTK`)
@@ -319,6 +416,8 @@ sumando líneas ya redondeadas, así el desglose siempre cuadra con el total.
 | 6. Vehículos y configuración | ✅ |
 | 7. Reportes y export CSV/PDF | ✅ |
 | 8. Pulido e instalador | ✅ |
+| 9. Sync: esquema v2, merge y export/import JSON | ✅ |
+| 10. Sync automático (carpeta compartida + SAF) | ✅ (falta validar en Android físico) |
 
 Estado móvil:
 
@@ -330,6 +429,8 @@ Estado móvil:
 
 ## Pendientes
 
+- [ ] **Validar el sync en Android** — elegir carpeta con SAF, comprobar que
+      Syncthing mueve `rutas-<id>.json` y que los viajes llegan en ambos sentidos.
 - [ ] **iOS (fase 7)** — requiere **macOS con Xcode y CocoaPods**; no se puede
       compilar desde Windows/Linux. Falta: `tauri ios init`, hoja de compartir en
       iOS, safe areas/barra de estado, firma, TestFlight y App Store.

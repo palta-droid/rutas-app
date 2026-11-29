@@ -2,7 +2,8 @@
   import { onMount } from 'svelte'
   import { get } from 'svelte/store'
   import { exit, onBackButtonPress } from '@tauri-apps/api/app'
-  import { enTauri, ping, type Salud } from './lib/ipc'
+  import { listen, type UnlistenFn } from '@tauri-apps/api/event'
+  import { enTauri, ping, sincronizarAhora, type Salud } from './lib/ipc'
   import { menuMovilAbierto } from './lib/menuMovil'
   import Calculadora from './lib/Calculadora.svelte'
   import Configuracion from './lib/Configuracion.svelte'
@@ -73,6 +74,36 @@
       estado = 'ok'
     } catch {
       estado = 'error'
+    }
+  })
+
+  // Sincronización: al abrir, al volver del segundo plano y al recuperar el
+  // foco. El backend además tiene un bucle cada 15 s.
+  onMount(() => {
+    if (!enTauri()) return
+
+    const sincronizar = () => {
+      void sincronizarAhora().catch(() => {
+        // Sin carpeta configurada no es un error; el próximo ciclo reintenta.
+      })
+    }
+
+    sincronizar()
+
+    let quitar: UnlistenFn | undefined
+    void listen('tauri://resumed', sincronizar)
+      .then((unlisten) => {
+        quitar = unlisten
+      })
+      .catch(() => {
+        // En escritorio el evento no existe.
+      })
+
+    window.addEventListener('focus', sincronizar)
+
+    return () => {
+      quitar?.()
+      window.removeEventListener('focus', sincronizar)
     }
   })
 

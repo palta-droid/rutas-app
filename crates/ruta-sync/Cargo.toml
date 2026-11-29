@@ -1,0 +1,15 @@
+[package]
+name = "ruta-sync"
+description = "Fusión de datos de rutas entre dispositivos: snapshots, LWW y tombstones"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+ruta-core = { path = "../ruta-core" }
+rust_decimal = { workspace = true }
+serde = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }

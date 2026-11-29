@@ -1,12 +1,21 @@
 <script lang="ts">
   import { onMount } from 'svelte'
+  import { open } from '@tauri-apps/plugin-dialog'
   import CampoNumero from './CampoNumero.svelte'
   import { numeroDeTexto, textoDeNumero } from './numeros'
   import {
+    definirNombreDispositivo,
+    definirCarpetaSync,
+    elegirCarpetaSync,
     enTauri,
+    estadoSincronizacion,
     guardarConfiguracion,
     obtenerConfiguracion,
+    quitarCarpetaSync,
+    sincronizarAhora,
     type ErrorValidacion,
+    type EstadoSincronizacion,
+    type ResumenSincronizacion,
   } from './ipc'
 
   const hayBackend = enTauri()
@@ -21,8 +30,40 @@
   let mensaje = $state('')
   let errorCarga = $state('')
 
+  let sync = $state<EstadoSincronizacion | null>(null)
+  let nombreDispositivo = $state('')
+  let syncOcupado = $state(false)
+  let syncError = $state('')
+  let syncMensaje = $state('')
+  let ultimoResumen = $state<ResumenSincronizacion | null>(null)
+
   function errorDe(campo: string): string | undefined {
     return errores.find((error) => error.campo === campo)?.mensaje
+  }
+
+  function mensajeDeError(e: unknown): string {
+    return Array.isArray(e)
+      ? (e as ErrorValidacion[]).map((x) => x.mensaje).join('; ')
+      : String(e)
+  }
+
+  function formatearFecha(iso: string | null): string {
+    if (!iso) return 'Nunca'
+    const fecha = new Date(iso)
+    if (Number.isNaN(fecha.getTime())) return iso
+    return fecha.toLocaleString('es-CL', {
+      dateStyle: 'short',
+      timeStyle: 'short',
+    })
+  }
+
+  async function cargarSync() {
+    try {
+      sync = await estadoSincronizacion()
+      nombreDispositivo = sync.device_name
+    } catch (e) {
+      syncError = mensajeDeError(e)
+    }
   }
 
   onMount(async () => {
@@ -37,13 +78,97 @@
       ganancia = textoDeNumero(config.porcentaje_ganancia)
       recargo = textoDeNumero(config.recargo_nocturno_pct)
     } catch (e) {
-      errorCarga = Array.isArray(e)
-        ? (e as ErrorValidacion[]).map((x) => x.mensaje).join('; ')
-        : String(e)
+      errorCarga = mensajeDeError(e)
     } finally {
       cargando = false
     }
+    await cargarSync()
   })
+
+  async function elegirCarpeta() {
+    if (syncOcupado) return
+    syncOcupado = true
+    syncError = ''
+    syncMensaje = ''
+    try {
+      if (sync?.plataforma === 'android' || sync?.plataforma === 'ios') {
+        // En móvil el diálogo del sistema no elige carpetas: usa SAF.
+        sync = await elegirCarpetaSync()
+      } else {
+        const ruta = await open({
+          directory: true,
+          multiple: false,
+          title: 'Elegir carpeta de sincronización',
+        })
+        if (typeof ruta !== 'string') return
+        sync = await definirCarpetaSync(ruta)
+      }
+      nombreDispositivo = sync.device_name
+      syncMensaje = sync.configurada
+        ? 'Carpeta lista. La sincronización automática queda activada.'
+        : ''
+    } catch (e) {
+      syncError = mensajeDeError(e)
+    } finally {
+      syncOcupado = false
+    }
+  }
+
+  async function sincronizar() {
+    if (syncOcupado || !sync?.configurada) return
+    syncOcupado = true
+    syncError = ''
+    syncMensaje = ''
+    try {
+      ultimoResumen = await sincronizarAhora()
+      sync = await estadoSincronizacion()
+      const cambios =
+        ultimoResumen.viajes +
+        ultimoResumen.vehiculos +
+        ultimoResumen.configuracion +
+        ultimoResumen.borrados
+      syncMensaje =
+        cambios > 0
+          ? `Sincronizado: ${cambios} cambio(s) aplicados.`
+          : 'Todo estaba al día.'
+    } catch (e) {
+      syncError = mensajeDeError(e)
+    } finally {
+      syncOcupado = false
+    }
+  }
+
+  async function quitarCarpeta() {
+    if (syncOcupado) return
+    syncOcupado = true
+    syncError = ''
+    syncMensaje = ''
+    try {
+      sync = await quitarCarpetaSync()
+      ultimoResumen = null
+      syncMensaje = 'Sincronización desactivada.'
+    } catch (e) {
+      syncError = mensajeDeError(e)
+    } finally {
+      syncOcupado = false
+    }
+  }
+
+  async function guardarNombre() {
+    if (syncOcupado) return
+    syncOcupado = true
+    syncError = ''
+    syncMensaje = ''
+    try {
+      await definirNombreDispositivo(nombreDispositivo)
+      sync = await estadoSincronizacion()
+      syncMensaje = 'Nombre guardado.'
+    } catch (e) {
+      syncError = mensajeDeError(e)
+    } finally {
+      syncOcupado = false
+    }
+  }
 
   async function guardar() {
     if (guardando) return
@@ -142,6 +267,110 @@
       <li>Cambiar estos valores <strong>no</strong> altera los viajes ya guardados: cada uno conserva su snapshot.</li>
     </ul>
   </aside>
+
+  <section class="tarjeta sync">
+    <header class="encabezado">
+      <div>
+        <h2>Sincronización entre dispositivos</h2>
+        <p>
+          Comparte el historial entre el PC y Android con una carpeta de Syncthing.
+        </p>
+      </div>
+    </header>
+
+    {#if sync}
+      <div class="sync-estado">
+        <div>
+          <span class="etiqueta">Este dispositivo</span>
+          <strong>{sync.device_name || 'Sin nombre'}</strong>
+          <code>{sync.device_id.slice(0, 8)}…</code>
+        </div>
+        <div>
+          <span class="etiqueta">Datos</span>
+          <strong>{sync.viajes} viajes · {sync.vehiculos} vehículos</strong>
+          <code>{sync.tombstones} borrado(s) pendientes</code>
+        </div>
+        <div>
+          <span class="etiqueta">Carpeta</span>
+          <strong>{sync.configurada ? sync.carpeta : 'Sin configurar'}</strong>
+        </div>
+        <div>
+          <span class="etiqueta">Última sync</span>
+          <strong>{formatearFecha(sync.ultimo_sync)}</strong>
+        </div>
+      </div>
+    {/if}
+
+    <div class="sync-nombre">
+      <label for="nombre-dispositivo">Nombre de este dispositivo</label>
+      <div class="fila">
+        <input
+          id="nombre-dispositivo"
+          type="text"
+          bind:value={nombreDispositivo}
+          placeholder="PC de Gabriel"
+          disabled={!hayBackend || syncOcupado}
+        />
+        <button
+          class="secundario"
+          type="button"
+          onclick={guardarNombre}
+          disabled={!hayBackend || syncOcupado}
+        >
+          Guardar nombre
+        </button>
+      </div>
+    </div>
+
+    <div class="acciones">
+      <button
+        class="primario"
+        type="button"
+        onclick={elegirCarpeta}
+        disabled={!hayBackend || syncOcupado}
+      >
+        {sync?.configurada ? 'Cambiar carpeta' : 'Elegir carpeta'}
+      </button>
+      <button
+        class="secundario"
+        type="button"
+        onclick={sincronizar}
+        disabled={!hayBackend || syncOcupado || !sync?.configurada}
+      >
+        {syncOcupado ? 'Sincronizando…' : 'Sincronizar ahora'}
+      </button>
+      {#if sync?.configurada}
+        <button
+          class="peligro"
+          type="button"
+          onclick={quitarCarpeta}
+          disabled={syncOcupado}
+        >
+          Quitar carpeta
+        </button>
+      {/if}
+    </div>
+
+    {#if syncMensaje}
+      <p class="exito" role="status">{syncMensaje}</p>
+    {/if}
+    {#if syncError}
+      <p class="error" role="alert">{syncError}</p>
+    {/if}
+    {#if ultimoResumen}
+      <p class="ayuda">
+        Último ciclo: {ultimoResumen.archivos} archivo(s) remotos leídos,
+        {ultimoResumen.escribio ? 'estado propio publicado' : 'sin cambios propios'}.
+      </p>
+    {/if}
+
+    <p class="ayuda">
+      En el PC elige la carpeta que Syncthing comparte con el teléfono. En Android
+      el selector del sistema pide permiso sobre esa misma carpeta. La app
+      sincroniza sola cada 15 segundos y al volver a primer plano; el archivo se
+      llama <code>rutas-&lt;id&gt;.json</code> y cada dispositivo escribe solo el suyo.
+    </p>
+  </section>
 </div>
 
 <style>
@@ -292,5 +521,129 @@
     gap: 0.45rem;
     font-size: 0.88rem;
     color: var(--texto);
+  }
+
+  .sync {
+    grid-column: 1 / -1;
+  }
+
+  .sync-estado {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 0.7rem;
+    margin-bottom: 1.1rem;
+  }
+
+  .sync-estado > div {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    background: #f8fafb;
+    border: 1px solid var(--borde);
+    border-radius: 8px;
+    padding: 0.6rem 0.7rem;
+    min-width: 0;
+  }
+
+  .etiqueta {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--texto-suave);
+    font-weight: 650;
+  }
+
+  .sync-estado strong {
+    font-size: 0.9rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  .sync-estado code {
+    font-size: 0.72rem;
+    color: #7c8a97;
+  }
+
+  .sync-nombre {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    max-width: 520px;
+    margin-bottom: 1rem;
+  }
+
+  .sync-nombre label {
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--texto-suave);
+  }
+
+  .fila {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .fila input {
+    flex: 1 1 240px;
+    min-width: 0;
+    border: 1px solid var(--borde);
+    border-radius: 8px;
+    padding: 0.55rem 0.7rem;
+    font: inherit;
+    color: var(--texto);
+    background: #f8fafb;
+    outline: none;
+  }
+
+  .fila input:disabled {
+    color: var(--texto-suave);
+    cursor: not-allowed;
+  }
+
+  .acciones {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 0.9rem;
+  }
+
+  .secundario,
+  .peligro {
+    border-radius: 8px;
+    padding: 0.6rem 0.9rem;
+    font-weight: 650;
+    font-size: 0.92rem;
+    cursor: pointer;
+    background: transparent;
+  }
+
+  .secundario {
+    border: 1px solid var(--borde);
+    color: var(--texto);
+  }
+
+  .secundario:hover:not(:disabled) {
+    background: #f0f4f6;
+  }
+
+  .peligro {
+    border: 1px solid #e6b8b8;
+    color: var(--peligro);
+  }
+
+  .peligro:hover:not(:disabled) {
+    background: #fdf1f1;
+  }
+
+  .secundario:disabled,
+  .peligro:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .sync .ayuda {
+    max-width: 760px;
+    line-height: 1.5;
   }
 </style>

@@ -60,7 +60,7 @@ fn sin_metadatos(v: &Viaje) -> Viaje {
 #[test]
 fn abre_en_memoria_y_migra_a_la_ultima_version() {
     let db = db();
-    assert_eq!(db.version_esquema().unwrap(), 1);
+    assert_eq!(db.version_esquema().unwrap(), 2);
 }
 
 #[test]
@@ -71,13 +71,13 @@ fn abrir_un_archivo_dos_veces_no_reaplica_migraciones() {
 
     {
         let db = Db::abrir(&ruta).expect("primera apertura");
-        assert_eq!(db.version_esquema().unwrap(), 1);
+        assert_eq!(db.version_esquema().unwrap(), 2);
         assert_eq!(db.ruta(), Some(ruta.as_path()));
     }
     assert!(ruta.exists(), "la BD se creó con sus directorios");
 
     let db = Db::abrir(&ruta).expect("segunda apertura");
-    assert_eq!(db.version_esquema().unwrap(), 1);
+    assert_eq!(db.version_esquema().unwrap(), 2);
     assert_eq!(
         viajes::contar(&db.con(), &FiltroViajes::default()).unwrap(),
         0
@@ -100,7 +100,7 @@ fn rechaza_una_base_con_esquema_mas_nuevo() {
             soportada,
         } => {
             assert_eq!(encontrada, 99);
-            assert_eq!(soportada, 1);
+            assert_eq!(soportada, 2);
         }
         otro => panic!("error inesperado: {otro}"),
     }
@@ -346,6 +346,15 @@ fn eliminar_un_viaje_borra_sus_adicionales() {
         })
         .unwrap();
     assert_eq!(adicionales, 0);
+
+    let tombstones: i64 = con
+        .query_row(
+            "SELECT COUNT(*) FROM sync_tombstones WHERE entidad = 'viaje'",
+            [],
+            |f| f.get(0),
+        )
+        .unwrap();
+    assert_eq!(tombstones, 1, "el borrado queda registrado para el sync");
 }
 
 #[test]

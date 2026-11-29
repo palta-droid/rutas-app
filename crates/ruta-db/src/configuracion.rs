@@ -55,11 +55,16 @@ pub fn obtener(con: &Connection) -> Result<Configuracion, ErrorDb> {
 pub fn guardar(con: &mut Connection, config: &Configuracion) -> Result<(), ErrorDb> {
     ErrorDb::validar(config.validar())?;
 
+    let dispositivo = crate::sync::dispositivo_id(con)?;
     let tx = con.transaction()?;
     {
         let mut stmt = tx.prepare(
-            "INSERT INTO configuracion (clave, valor) VALUES (?1, ?2)
-             ON CONFLICT (clave) DO UPDATE SET valor = excluded.valor",
+            "INSERT INTO configuracion (clave, valor, updated_at, updated_by)
+             VALUES (?1, ?2, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), ?3)
+             ON CONFLICT (clave) DO UPDATE SET
+                 valor = excluded.valor,
+                 updated_at = excluded.updated_at,
+                 updated_by = excluded.updated_by",
         )?;
         let pares = [
             (claves::MONEDA, config.moneda.trim().to_string()),
@@ -77,7 +82,7 @@ pub fn guardar(con: &mut Connection, config: &Configuracion) -> Result<(), Error
             ),
         ];
         for (clave, valor) in pares {
-            stmt.execute(params![clave, valor])?;
+            stmt.execute(params![clave, valor, dispositivo])?;
         }
     }
     tx.commit()?;

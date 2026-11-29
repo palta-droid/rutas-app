@@ -9,8 +9,10 @@ use crate::error::ErrorDb;
 use rusqlite::Connection;
 
 /// Lista ordenada de `(versión, SQL)`. Nunca editar una migración ya publicada.
-pub(crate) const MIGRACIONES: &[(i64, &str)] =
-    &[(1, include_str!("../migrations/0001_inicial.sql"))];
+pub(crate) const MIGRACIONES: &[(i64, &str)] = &[
+    (1, include_str!("../migrations/0001_inicial.sql")),
+    (2, include_str!("../migrations/0002_sincronizacion.sql")),
+];
 
 /// Última versión que entiende esta compilación.
 pub(crate) fn version_objetivo() -> i64 {

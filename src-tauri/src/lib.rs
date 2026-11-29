@@ -8,6 +8,8 @@ mod commands;
 #[cfg(target_os = "linux")]
 mod entorno_grafico;
 mod export;
+mod saf;
+mod sincronizacion;
 
 use ruta_db::{Db, NOMBRE_ARCHIVO};
 use tauri::Manager;
@@ -24,6 +26,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_sharekit::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(saf::init())
         .setup(|app| {
             // La base vive en el directorio de datos de la app:
             // Linux: ~/.local/share/cl.apprutas.desktop/rutas.sqlite3
@@ -31,7 +34,14 @@ pub fn run() {
             let ruta = directorio.join(NOMBRE_ARCHIVO);
             let db = Db::abrir(&ruta)
                 .map_err(|e| format!("no se pudo abrir {}: {e}", ruta.display()))?;
+
+            // En Android el setup corre en el hilo principal y SAF responde por
+            // el mismo hilo: el primer sync lo hace la UI al montar.
+            #[cfg(not(target_os = "android"))]
+            let _ = sincronizacion::sincronizar_si_configurada(&app.handle().clone(), &db);
+
             app.manage(db);
+            sincronizacion::iniciar_bucle(app.handle().clone());
 
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.set_title("Rutas App");
@@ -56,6 +66,14 @@ pub fn run() {
             commands::reportes::reporte,
             commands::reportes::exportar_csv,
             commands::reportes::exportar_pdf,
+            commands::sync::estado_sincronizacion,
+            commands::sync::definir_nombre_dispositivo,
+            commands::sync::elegir_carpeta_sync,
+            commands::sync::definir_carpeta_sync,
+            commands::sync::quitar_carpeta_sync,
+            commands::sync::sincronizar_ahora,
+            commands::sync::exportar_sync,
+            commands::sync::importar_sync,
         ])
         .run(tauri::generate_context!())
         .unwrap_or_else(|error| {

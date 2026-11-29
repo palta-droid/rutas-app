@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/ruta-core", "crates/ruta-db", "src-tauri"]
+members = ["crates/ruta-core", "crates/ruta-db", "crates/ruta-sync", "src-tauri"]
 resolver = "2"
 
 [workspace.package]

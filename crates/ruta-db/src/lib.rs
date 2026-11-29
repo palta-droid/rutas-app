@@ -12,10 +12,13 @@ mod migraciones;
 mod valor;
 
 pub mod configuracion;
+pub mod sync;
 pub mod vehiculos;
 pub mod viajes;
 
 pub use error::ErrorDb;
+pub use ruta_sync::VERSION;
+pub use sync::{ResumenSync, Snapshot};
 pub use viajes::FiltroViajes;
 
 use rusqlite::Connection;

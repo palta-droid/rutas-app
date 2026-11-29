@@ -3324,8 +3324,21 @@ dependencies = [
  "rusqlite",
  "rust_decimal",
  "ruta-core",
+ "ruta-sync",
  "serde",
+ "serde_json",
  "tempfile",
+ "uuid",
+]
+
+[[package]]
+name = "ruta-sync"
+version = "0.2.0"
+dependencies = [
+ "rust_decimal",
+ "ruta-core",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -3343,6 +3356,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "tauri-plugin-sharekit",
+ "tempfile",
 ]
 
 [[package]]
