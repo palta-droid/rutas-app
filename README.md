@@ -202,7 +202,45 @@ Ajustes nativos opcionales después de `npm run android:init`:
 - La hoja de compartir usa `tauri-plugin-sharekit` **0.4.0-rc.8** (fijado). Si se
   actualiza, revisar la API y el permiso móvil.
 
-iOS (fase 7) requiere macOS. Falta validar todo en un dispositivo real.
+### Firma y Play Store
+
+1. Crea el keystore **una sola vez** y guárdalo fuera del repositorio (respáldalo;
+   sin él no puedes actualizar la app):
+
+```bash
+keytool -genkey -v -keystore upload-keystore.jks -keyalg RSA -keysize 2048 \
+  -validity 10000 -alias upload
+```
+
+2. Copia `keystore.properties.example` a `src-tauri/gen/android/keystore.properties`
+   y ajusta la ruta y la contraseña.
+
+3. Inicializa el proyecto y aplica la configuración de firma:
+
+```bash
+npm run android:init
+npm run android:sign     # idempotente; solo firma si existe keystore.properties
+npm run android:release  # AAB firmado
+```
+
+El AAB queda en `src-tauri/gen/android/app/build/outputs/bundle/release/`.
+`*.jks`, `*.keystore` y `keystore.properties` están en `.gitignore`.
+
+4. En Play Console: crea la app, sube el AAB a **Internal testing** y añade
+   testers. Cada subida necesita un `versionCode` mayor: cambia
+   `bundle.android.versionCode` en `tauri.conf.json` o pásalo con
+   `--config`. Se recomienda activar **Play App Signing** (el keystore local es
+   la *upload key*).
+
+5. CI: el workflow **Android** (`.github/workflows/android.yml`) se puede
+   ejecutar a mano (APK debug o AAB) o al publicar un tag `v*`, donde firma y
+   adjunta el AAB a la release. Secretos necesarios para firmar:
+   `ANDROID_KEY_BASE64` (`base64 -w0 upload-keystore.jks`),
+   `ANDROID_KEY_ALIAS` y `ANDROID_KEY_PASSWORD`. Sin secretos, el APK debug
+   manual sigue funcionando.
+
+iOS (fase 7) requiere macOS. Falta validar todo en un dispositivo real y probar
+el build de Android en el runner.
 
 ## Datos y respaldo
 
