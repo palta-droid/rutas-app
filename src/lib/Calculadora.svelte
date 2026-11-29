@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onDestroy, onMount } from 'svelte'
   import CampoNumero from './CampoNumero.svelte'
   import Desglose from './Desglose.svelte'
   import {
@@ -53,9 +53,23 @@
   let destino = $state('')
   let notas = $state('')
   let guardando = $state(false)
-  let viajeGuardado = $state<number | null>(null)
   let erroresGuardado = $state<ErrorValidacion[]>([])
   let errorGuardadoGeneral = $state('')
+
+  let toast = $state('')
+  let toastTimer: ReturnType<typeof setTimeout> | undefined
+
+  function mostrarToast(mensaje: string) {
+    toast = mensaje
+    if (toastTimer) clearTimeout(toastTimer)
+    toastTimer = setTimeout(() => {
+      toast = ''
+    }, 3500)
+  }
+
+  onDestroy(() => {
+    if (toastTimer) clearTimeout(toastTimer)
+  })
 
   function fechaHoy(): string {
     const hoy = new Date()
@@ -154,7 +168,6 @@
     if (!desglose || guardando) return
 
     guardando = true
-    viajeGuardado = null
     erroresGuardado = []
     errorGuardadoGeneral = ''
     try {
@@ -166,7 +179,8 @@
         vehiculo_id: vehiculoId,
         entrada,
       })
-      viajeGuardado = id
+      mostrarToast(`Viaje #${id} guardado en el historial.`)
+      limpiarFormulario()
     } catch (e) {
       if (Array.isArray(e)) {
         erroresGuardado = e as ErrorValidacion[]
@@ -180,18 +194,29 @@
     }
   }
 
-  function vaciar() {
+  /** Deja el formulario listo para el siguiente viaje, con los defaults. */
+  function limpiarFormulario() {
     distancia = ''
     horas = ''
     nocturno = false
     adicionales = []
-    viajeGuardado = null
+    origen = ''
+    destino = ''
+    notas = ''
+    fecha = fechaHoy()
+    interactuado = false
+
+    errores = []
     erroresGuardado = []
     errorGuardadoGeneral = ''
 
     // Vuelve a los defaults: configuración + vehículo elegido.
     if (config) aplicarConfig(config)
     cambiarVehiculo()
+  }
+
+  function vaciar() {
+    limpiarFormulario()
   }
 
   // Cálculo en vivo con un pequeño debounce. En modo navegador no hay IPC, así
@@ -467,9 +492,6 @@
       {#if errorGuardadoGeneral}
         <p class="error" role="alert">{errorGuardadoGeneral}</p>
       {/if}
-      {#if viajeGuardado !== null}
-        <p class="exito" role="status">Viaje #{viajeGuardado} guardado en el historial.</p>
-      {/if}
 
       <button class="primario" type="button" onclick={guardar} disabled={!desglose || guardando}>
         {guardando ? 'Guardando…' : 'Guardar viaje'}
@@ -480,6 +502,10 @@
     </div>
   </aside>
 </div>
+
+{#if toast}
+  <div class="toast" role="status" aria-live="polite">{toast}</div>
+{/if}
 
 <style>
   .calculadora {
@@ -898,15 +924,6 @@
     cursor: not-allowed;
   }
 
-  .exito {
-    font-size: 0.86rem;
-    color: var(--acento);
-    background: var(--acento-suave);
-    border: 1px solid #b9e0d8;
-    border-radius: 8px;
-    padding: 0.45rem 0.6rem;
-    font-weight: 550;
-  }
   /* Overrides al final: las reglas base de arriba tienen la última palabra
      por orden de aparición si no se repiten aquí. */
   @media (max-width: 1000px) {
@@ -928,6 +945,41 @@
 
     .grilla-dos {
       grid-template-columns: 1fr;
+    }
+  }
+
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: calc(1.25rem + env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    z-index: 60;
+    max-width: min(92vw, 420px);
+    padding: 0.7rem 1rem;
+    border-radius: 10px;
+    background: #101d26;
+    color: #fff;
+    font-size: 0.9rem;
+    font-weight: 600;
+    text-align: center;
+    box-shadow: 0 12px 30px rgb(0 0 0 / 28%);
+    animation: toast-in 160ms ease-out;
+  }
+
+  @media (max-width: 900px) {
+    .toast {
+      bottom: calc(84px + env(safe-area-inset-bottom));
+    }
+  }
+
+  @keyframes toast-in {
+    from {
+      opacity: 0;
+      transform: translate(-50%, 8px);
+    }
+    to {
+      opacity: 1;
+      transform: translate(-50%, 0);
     }
   }
 </style>

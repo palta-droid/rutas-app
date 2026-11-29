@@ -155,4 +155,4 @@ Para dispositivo físico en desarrollo, `TAURI_DEV_HOST` debe apuntar a la IP LA
       generado con el proyecto `gen/android` ya versionado.
 - [ ] Crear los secretos `ANDROID_KEY_BASE64`, `ANDROID_KEY_ALIAS` y
       `ANDROID_KEY_PASSWORD`; subir el AAB a Play Console (internal testing).
-- [x] Subir la versión a 0.3.4 y publicar el tag de release.
+- [x] Subir la versión a 0.3.5 y publicar el tag de release.
