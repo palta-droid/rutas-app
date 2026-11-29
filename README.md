@@ -5,7 +5,8 @@ viajes. Repositorio: <https://github.com/palta-droid/rutas-app>. Cada viaje guar
 el historial sigue siendo fiel aunque después cambien los precios o la
 configuración.
 
-Rust + Tauri 2 + Svelte 5 + SQLite. El plan completo está en [`PLAN.md`](PLAN.md).
+Rust + Tauri 2 + Svelte 5 + SQLite. El plan del MVP está en [`PLAN.md`](PLAN.md)
+y el de las versiones móviles en [`PLAN-MOVIL.md`](PLAN-MOVIL.md).
 
 ## Estructura
 
