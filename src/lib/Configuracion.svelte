@@ -27,7 +27,6 @@
     supabaseRegistrar,
     type ErrorValidacion,
     type EstadoSincronizacion,
-    type ResumenSincronizacion,
   } from './ipc'
 
   const hayBackend = enTauri()
@@ -53,16 +52,45 @@
   let syncOcupado = $state(false)
   let syncError = $state('')
   let syncMensaje = $state('')
-  let ultimoResumen = $state<ResumenSincronizacion | null>(null)
 
   function errorDe(campo: string): string | undefined {
     return errores.find((error) => error.campo === campo)?.mensaje
   }
 
   function mensajeDeError(e: unknown): string {
-    return Array.isArray(e)
+    const texto = Array.isArray(e)
       ? (e as ErrorValidacion[]).map((x) => x.mensaje).join('; ')
       : String(e)
+
+    const minusculas = texto.toLowerCase()
+    if (minusculas.includes('invalid login credentials')) {
+      return 'Email o contraseña incorrectos.'
+    }
+    if (minusculas.includes('email not confirmed')) {
+      return 'Confirma tu email antes de iniciar sesión.'
+    }
+    if (minusculas.includes('user already registered')) {
+      return 'Ya existe una cuenta con ese email.'
+    }
+    if (minusculas.includes('password should be at least')) {
+      return 'La contraseña debe tener al menos 6 caracteres.'
+    }
+    if (
+      minusculas.includes('publishable key') ||
+      minusculas.includes('url debe empezar')
+    ) {
+      return 'La sincronización no está configurada. Pide ayuda al administrador.'
+    }
+    if (minusculas.includes('sesión de supabase expiró')) {
+      return 'Tu sesión expiró. Inicia sesión de nuevo.'
+    }
+    if (minusculas.includes('no se pudo conectar')) {
+      return 'No se pudo conectar. Revisa tu conexión a internet.'
+    }
+    if (minusculas.includes('supabase')) {
+      return 'No se pudo completar la operación. Inténtalo de nuevo.'
+    }
+    return texto
   }
 
   /** Valida solo lo que el usuario debe completar. */
@@ -72,7 +100,7 @@
       (!supabaseUrl.trim() || !supabaseAnon.trim())
 
     if (faltanConexion) {
-      return 'Completa la URL, la publishable key, el email y la contraseña.'
+      return 'Completa la configuración avanzada, el email y la contraseña.'
     }
     if (!supabaseEmail.trim() || !supabasePassword) {
       return 'Completa el email y la contraseña.'
@@ -92,9 +120,9 @@
 
   function nombreModo(modo: string): string {
     const nombres: Record<string, string> = {
-      supabase: 'Supabase',
-      carpeta: 'Carpeta',
-      saf: 'Carpeta (SAF)',
+      supabase: 'Cuenta',
+      carpeta: 'Carpeta compartida',
+      saf: 'Carpeta compartida',
       ninguno: 'Sin configurar',
     }
     return nombres[modo] ?? modo
@@ -166,16 +194,16 @@
     syncError = ''
     syncMensaje = ''
     try {
-      ultimoResumen = await sincronizarAhora()
+      const resumen = await sincronizarAhora()
       sync = await estadoSincronizacion()
       const cambios =
-        ultimoResumen.viajes +
-        ultimoResumen.vehiculos +
-        ultimoResumen.configuracion +
-        ultimoResumen.borrados
+        resumen.viajes +
+        resumen.vehiculos +
+        resumen.configuracion +
+        resumen.borrados
       syncMensaje =
         cambios > 0
-          ? `Sincronizado: ${cambios} cambio(s) aplicados.`
+          ? `Se actualizaron ${cambios} cambio(s).`
           : 'Todo estaba al día.'
     } catch (e) {
       syncError = mensajeDeError(e)
@@ -251,9 +279,8 @@
     syncMensaje = ''
     try {
       sync = await supabaseLogout()
-      ultimoResumen = null
       editandoSupabase = false
-      syncMensaje = 'Sesión de Supabase cerrada.'
+      syncMensaje = 'Sesión cerrada.'
     } catch (e) {
       syncError = mensajeDeError(e)
     } finally {
@@ -325,7 +352,6 @@
     syncMensaje = ''
     try {
       sync = await quitarCarpetaSync()
-      ultimoResumen = null
       syncMensaje = 'Carpeta desactivada.'
     } catch (e) {
       syncError = mensajeDeError(e)
@@ -444,7 +470,7 @@
     <ul>
       <li>El precio del combustible, la ganancia y el recargo precargan la calculadora.</li>
       <li>Si eliges un vehículo, sus porcentajes y tarifas tienen prioridad.</li>
-      <li>Cambiar estos valores <strong>no</strong> altera los viajes ya guardados: cada uno conserva su snapshot.</li>
+      <li>Cambiar estos valores <strong>no</strong> altera los viajes ya guardados: cada uno conserva los datos que tenía al guardarse.</li>
     </ul>
   </aside>
 
@@ -452,38 +478,33 @@
     <header class="encabezado">
       <div>
         <h2>Sincronización entre dispositivos</h2>
-        <p>
-          Sincroniza con Supabase o una carpeta compartida. También puedes
-          exportar e importar un respaldo.
-        </p>
+        <p>Mantén tu historial al día en todos tus equipos.</p>
       </div>
     </header>
 
     {#if sync}
       <div class="sync-estado">
         <div>
-          <span class="etiqueta">Este dispositivo</span>
+          <span class="etiqueta">Este equipo</span>
           <strong>{sync.device_name || 'Sin nombre'}</strong>
-          <code>{sync.device_id.slice(0, 8)}…</code>
         </div>
         <div>
           <span class="etiqueta">Datos</span>
           <strong>{sync.viajes} viajes · {sync.vehiculos} vehículos</strong>
-          <code>{sync.tombstones} borrado(s) pendientes</code>
         </div>
         <div>
-          <span class="etiqueta">Destino · {nombreModo(sync.modo)}</span>
-          <strong>{sync.configurada ? sync.destino : 'Sin configurar'}</strong>
+          <span class="etiqueta">Sincronización</span>
+          <strong>{sync.configurada ? nombreModo(sync.modo) : 'Sin configurar'}</strong>
         </div>
         <div>
-          <span class="etiqueta">Última sync</span>
+          <span class="etiqueta">Última actualización</span>
           <strong>{formatearFecha(sync.ultimo_sync)}</strong>
         </div>
       </div>
     {/if}
 
     <div class="sync-nombre">
-      <label for="nombre-dispositivo">Nombre de este dispositivo</label>
+      <label for="nombre-dispositivo">Nombre de este equipo</label>
       <div class="fila">
         <input
           id="nombre-dispositivo"
@@ -504,12 +525,12 @@
     </div>
 
     <div class="bloque">
-      <h3>Supabase</h3>
+      <h3>Tu cuenta</h3>
 
       {#if sync?.modo === 'supabase' && !editandoSupabase}
         <p class="ayuda">
-          Conectado como <strong>{sync.supabase_email || 'usuario'}</strong> a
-          <code>{sync.supabase_url}</code>.
+          Sesión iniciada como
+          <strong>{sync.supabase_email || 'tu cuenta'}</strong>.
         </p>
         <div class="acciones">
           <button
@@ -531,40 +552,37 @@
         </div>
       {:else}
         <p class="ayuda">
-          Crea un proyecto en Supabase, ejecuta <code>supabase/schema.sql</code> y
-          pega la URL del proyecto y la <strong>publishable key</strong> (la
-          antigua <code>anon</code>). La misma cuenta sirve para el PC y el
-          teléfono.
+          Inicia sesión para mantener tus viajes sincronizados entre tus equipos.
         </p>
-        {#if SUPABASE_PRECONFIGURADO}
-          <p class="ayuda">
-            Proyecto configurado por la app: <code>{supabaseUrl}</code>.
-            Solo necesitas tu cuenta: email y contraseña.
-          </p>
-        {:else}
-          <p class="ayuda">
-            Esta compilación no trae un proyecto configurado. Pega la URL y la
-            publishable key de tu Supabase.
-          </p>
-          <div class="sync-nombre">
-            <label for="supabase-url">Project URL</label>
-            <input
-              id="supabase-url"
-              type="url"
-              bind:value={supabaseUrl}
-              placeholder="https://xxxx.supabase.co"
-              disabled={!hayBackend || syncOcupado}
-            />
-            <label for="supabase-anon">Publishable key (o anon legacy)</label>
-            <input
-              id="supabase-anon"
-              type="password"
-              bind:value={supabaseAnon}
-              placeholder="sb_publishable_... o eyJ..."
-              disabled={!hayBackend || syncOcupado}
-            />
-          </div>
+
+        {#if !SUPABASE_PRECONFIGURADO}
+          <details class="avanzado">
+            <summary>Configuración avanzada</summary>
+            <p class="ayuda">
+              Esta versión no tiene la sincronización configurada. Si eres el
+              administrador, completa estos datos.
+            </p>
+            <div class="sync-nombre">
+              <label for="supabase-url">URL del servicio</label>
+              <input
+                id="supabase-url"
+                type="url"
+                bind:value={supabaseUrl}
+                placeholder="https://..."
+                disabled={!hayBackend || syncOcupado}
+              />
+              <label for="supabase-anon">Clave pública</label>
+              <input
+                id="supabase-anon"
+                type="password"
+                bind:value={supabaseAnon}
+                placeholder="Clave del servicio"
+                disabled={!hayBackend || syncOcupado}
+              />
+            </div>
+          </details>
         {/if}
+
         <div class="sync-nombre">
           <label for="supabase-email">Email</label>
           <input
@@ -623,10 +641,10 @@
     </div>
 
       <details class="avanzado">
-        <summary>Carpeta compartida (Syncthing / Nextcloud)</summary>
+        <summary>Carpeta compartida (avanzado)</summary>
         <p class="ayuda">
-          Alternativa: elige una carpeta que Syncthing mueva entre el PC
-          y el teléfono. En Android el selector del sistema pide permiso SAF.
+          Para usuarios avanzados: elige una carpeta que ya sincronices entre tus
+          equipos. En Android, el sistema pedirá permiso para acceder a ella.
         </p>
         <div class="acciones">
           <button
@@ -666,10 +684,10 @@
     {/if}
 
     <div class="bloque">
-      <h3>Respaldo manual</h3>
+      <h3>Copia de seguridad</h3>
       <p class="ayuda">
-        Exporta un JSON con viajes, vehículos y configuración. Si lo importás en
-        otro dispositivo, el merge no duplica nada.
+        Guarda una copia de tus viajes y configuración, o restáurala en otro
+        equipo. No se duplican datos.
       </p>
       <div class="acciones">
         <button
@@ -678,7 +696,7 @@
           onclick={exportarRespaldo}
           disabled={!hayBackend || syncOcupado}
         >
-          Exportar respaldo
+          Guardar copia
         </button>
         <button
           class="secundario"
@@ -686,7 +704,7 @@
           onclick={() => archivoRespaldo?.click()}
           disabled={!hayBackend || syncOcupado}
         >
-          Importar respaldo
+          Restaurar copia
         </button>
         <input
           bind:this={archivoRespaldo}
@@ -704,16 +722,10 @@
     {#if syncError}
       <p class="error" role="alert">{syncError}</p>
     {/if}
-    {#if ultimoResumen}
-      <p class="ayuda">
-        Último ciclo: {ultimoResumen.archivos} archivo(s) remotos leídos,
-        {ultimoResumen.escribio ? 'estado propio publicado' : 'sin cambios propios'}.
-      </p>
-    {/if}
 
     <p class="ayuda">
-      El motor de fusión es local: cada dispositivo escribe su propio snapshot y
-      la app mezcla lo que llega. Funciona sin conexión y sin conflictos.
+      Tus datos se guardan en este equipo y se combinan con los de tus otros
+      equipos sin duplicar viajes.
     </p>
   </section>
 </div>
@@ -902,11 +914,6 @@
     font-size: 0.9rem;
     font-weight: 600;
     overflow-wrap: anywhere;
-  }
-
-  .sync-estado code {
-    font-size: 0.72rem;
-    color: #7c8a97;
   }
 
   .sync-nombre {
