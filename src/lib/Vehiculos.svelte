@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import CampoNumero from './CampoNumero.svelte'
+  import { esMovil } from './dispositivo'
   import { pesos, numero } from './formato'
   import { numeroDeTexto, textoDeNumero } from './numeros'
   import {
@@ -100,6 +101,9 @@
     }
     errores = []
     mensaje = ''
+    if ($esMovil) {
+      document.getElementById('form-vehiculo')?.scrollIntoView({ behavior: 'smooth' })
+    }
   }
 
   async function guardar() {
@@ -174,9 +178,46 @@
 
     {#if vehiculos.length === 0 && !cargando}
       <div class="vacio">
-        <p><strong>Sin vehículos.</strong> Crea el primero con el formulario de la derecha.</p>
+        <p><strong>Sin vehículos.</strong> Crea el primero con el formulario.</p>
       </div>
     {:else if vehiculos.length > 0}
+      {#if $esMovil}
+        <div class="lista-movil">
+          {#each vehiculos as vehiculo (vehiculo.id)}
+            <article
+              class="vehiculo-card"
+              class:inactivo={!vehiculo.activo}
+              class:seleccionado={form.id === vehiculo.id}
+            >
+              <header class="vehiculo-card-cabecera">
+                <strong>{vehiculo.nombre}</strong>
+                <span class="estado" class:activo={vehiculo.activo}>
+                  {vehiculo.activo ? 'Activo' : 'Inactivo'}
+                </span>
+              </header>
+
+              <dl class="vehiculo-card-datos">
+                <div><dt>Rendimiento</dt><dd>{numero(vehiculo.rendimiento_km_l, 1)} km/L</dd></div>
+                <div><dt>Tarifa</dt><dd>{pesos(vehiculo.tarifa_hora)}/h</dd></div>
+                <div><dt>Ganancia</dt><dd>{numero(vehiculo.porcentaje_ganancia, 1)} %</dd></div>
+                <div><dt>Nocturno</dt><dd>{numero(vehiculo.recargo_nocturno_pct, 1)} %</dd></div>
+              </dl>
+
+              <div class="vehiculo-card-acciones">
+                <button class="enlace" type="button" onclick={() => editar(vehiculo)}>
+                  Editar
+                </button>
+                <button class="enlace" type="button" onclick={() => alternarActivo(vehiculo)}>
+                  {vehiculo.activo ? 'Desactivar' : 'Activar'}
+                </button>
+                <button class="enlace peligro" type="button" onclick={() => borrar(vehiculo)}>
+                  Eliminar
+                </button>
+              </div>
+            </article>
+          {/each}
+        </div>
+      {:else}
       <div class="tabla-envoltura">
         <table>
           <thead>
@@ -214,11 +255,12 @@
           </tbody>
         </table>
       </div>
+      {/if}
     {/if}
   </section>
 
   <aside>
-    <div class="tarjeta formulario">
+    <div class="tarjeta formulario" id="form-vehiculo">
       <header class="encabezado-form">
         <h3>{editando ? 'Editar vehículo' : 'Nuevo vehículo'}</h3>
         {#if editando}
@@ -367,6 +409,80 @@
     font-size: 0.94rem;
   }
 
+  .lista-movil {
+    display: grid;
+    gap: 0.7rem;
+  }
+
+  .vehiculo-card {
+    display: grid;
+    gap: 0.6rem;
+    background: #fff;
+    border: 1px solid var(--borde);
+    border-radius: 12px;
+    padding: 0.85rem 0.9rem;
+  }
+
+  .vehiculo-card.seleccionado {
+    border-color: #b9e0d8;
+    background: #fbfefd;
+  }
+
+  .vehiculo-card.inactivo {
+    color: #7c8a97;
+  }
+
+  .vehiculo-card-cabecera {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+  }
+
+  .vehiculo-card-cabecera strong {
+    font-size: 0.98rem;
+    overflow-wrap: anywhere;
+  }
+
+  .vehiculo-card-datos {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem 0.7rem;
+    margin: 0;
+  }
+
+  .vehiculo-card-datos div {
+    display: grid;
+    gap: 0.05rem;
+  }
+
+  .vehiculo-card-datos dt {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--texto-suave);
+    font-weight: 600;
+  }
+
+  .vehiculo-card-datos dd {
+    margin: 0;
+    font-size: 0.92rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .vehiculo-card-acciones {
+    display: flex;
+    gap: 1rem;
+    border-top: 1px solid #f2f5f7;
+    padding-top: 0.5rem;
+  }
+
+  .vehiculo-card-acciones .enlace {
+    min-height: 34px;
+    padding: 0.3rem 0;
+  }
+
   .tabla-envoltura {
     overflow-x: auto;
     border: 1px solid #eef1f4;
@@ -466,6 +582,12 @@
     position: sticky;
     top: 0;
     min-width: 0;
+  }
+
+  @media (max-width: 1000px) {
+    .formulario {
+      position: static;
+    }
   }
 
   .encabezado-form {

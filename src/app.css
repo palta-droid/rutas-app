@@ -31,6 +31,18 @@ body,
   margin: 0;
 }
 
+@supports (height: 100dvh) {
+  html,
+  body,
+  #app {
+    height: 100dvh;
+  }
+}
+
+body {
+  overscroll-behavior: none;
+}
+
 h1,
 h2,
 h3 {

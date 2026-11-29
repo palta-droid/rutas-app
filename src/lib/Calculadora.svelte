@@ -493,6 +493,10 @@
     .calculadora {
       grid-template-columns: 1fr;
     }
+
+    .resultado {
+      position: static;
+    }
   }
 
   .tarjeta {
@@ -569,6 +573,24 @@
 
     .fila-adicional {
       grid-template-columns: 1fr 110px 32px;
+    }
+  }
+
+  @media (max-width: 560px) {
+    .tarjeta {
+      padding: 1.1rem 1rem;
+    }
+
+    .fila-adicional {
+      grid-template-columns: 1fr 96px 32px;
+    }
+
+    .grilla-dos {
+      grid-template-columns: 1fr;
+    }
+
+    .precio {
+      font-size: 1.8rem;
     }
   }
 
@@ -884,5 +906,28 @@
     border-radius: 8px;
     padding: 0.45rem 0.6rem;
     font-weight: 550;
+  }
+  /* Overrides al final: las reglas base de arriba tienen la última palabra
+     por orden de aparición si no se repiten aquí. */
+  @media (max-width: 1000px) {
+    .resultado {
+      position: static;
+    }
+  }
+
+  @media (max-width: 760px) {
+    .fila-adicional {
+      grid-template-columns: 1fr 110px 32px;
+    }
+  }
+
+  @media (max-width: 560px) {
+    .fila-adicional {
+      grid-template-columns: 1fr 96px 32px;
+    }
+
+    .grilla-dos {
+      grid-template-columns: 1fr;
+    }
   }
 </style>

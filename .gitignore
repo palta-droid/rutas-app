@@ -14,7 +14,7 @@
 !.env.example
 
 # Tauri
-/src-tauri/gen
+/src-tauri/gen/schemas
 
 # Editores y sistema
 .DS_Store

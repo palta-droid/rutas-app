@@ -266,7 +266,7 @@
     grid-column: span 2;
   }
 
-  @media (max-width: 820px) {
+  @media (max-width: 560px) {
     .acciones {
       grid-template-columns: 1fr;
     }
@@ -377,7 +377,7 @@
 
   .metricas {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
     gap: 0.7rem;
   }
 
@@ -507,14 +507,37 @@
     font-variant-numeric: tabular-nums;
   }
 
-  @media (max-width: 760px) {
+  @media (max-width: 560px) {
+    .bloque {
+      padding: 1rem 0.95rem;
+    }
+
     .recientes li {
-      grid-template-columns: 1fr auto;
-      row-gap: 0.15rem;
+      grid-template-columns: minmax(0, 1fr) auto;
+      row-gap: 0.1rem;
+    }
+
+    .fecha {
+      grid-column: 1;
+      grid-row: 1;
+      font-size: 0.8rem;
+    }
+
+    .trayecto {
+      grid-column: 1;
+      grid-row: 2;
+      white-space: normal;
+      overflow-wrap: anywhere;
     }
 
     .km {
       display: none;
+    }
+
+    .monto {
+      grid-column: 2;
+      grid-row: 1 / span 2;
+      align-self: center;
     }
   }
 </style>

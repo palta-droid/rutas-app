@@ -4,18 +4,13 @@
   import Calculadora from './lib/Calculadora.svelte'
   import Configuracion from './lib/Configuracion.svelte'
   import Historial from './lib/Historial.svelte'
+  import NavegacionMovil from './lib/NavegacionMovil.svelte'
   import Panel from './lib/Panel.svelte'
   import Reportes from './lib/Reportes.svelte'
   import Vehiculos from './lib/Vehiculos.svelte'
+  import type { EstadoApp, Vista } from './lib/vistas'
 
-  type Estado = 'cargando' | 'ok' | 'error' | 'navegador'
-  type Vista =
-    | 'panel'
-    | 'calculadora'
-    | 'historial'
-    | 'vehiculos'
-    | 'reportes'
-    | 'configuracion'
+  type Estado = EstadoApp
 
   let vista = $state<Vista>('panel')
   let estado = $state<Estado>('cargando')
@@ -117,6 +112,10 @@
   <main>
     <header>
       <div>
+        <div class="marca-movil">
+          <span class="logo-mini">▲</span>
+          Rutas App
+        </div>
         <h1>{titulos[vista].titulo}</h1>
         <p class="subtitulo">{titulos[vista].subtitulo}</p>
       </div>
@@ -136,6 +135,8 @@
       <Panel {navegar} />
     {/if}
   </main>
+
+  <NavegacionMovil {vista} {navegar} {estado} {version} />
 </div>
 
 <style>
@@ -273,7 +274,60 @@
     margin-top: 0.25rem;
   }
 
-  @media (max-width: 900px) {
+  .marca-movil {
+    display: none;
+  }
+
+  .logo-mini {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    background: var(--acento);
+    color: #fff;
+    font-size: 0.68rem;
+  }
+
+  @media (max-width: 760px) {
+    .shell {
+      grid-template-columns: 1fr;
+      height: 100dvh;
+    }
+
+    .sidebar {
+      display: none;
+    }
+
+    main {
+      padding: calc(1rem + env(safe-area-inset-top)) 1rem
+        calc(84px + env(safe-area-inset-bottom));
+    }
+
+    header {
+      margin-bottom: 1.1rem;
+    }
+
+    .marca-movil {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-size: 0.82rem;
+      font-weight: 650;
+      color: var(--texto-suave);
+      margin-bottom: 0.4rem;
+    }
+
+    h1 {
+      font-size: 1.4rem;
+    }
+
+    .subtitulo {
+      font-size: 0.9rem;
+    }
+  }
+
+  @media (max-width: 900px) and (min-width: 761px) {
     .shell {
       grid-template-columns: 64px 1fr;
     }
