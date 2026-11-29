@@ -1,6 +1,6 @@
 # Plan — Versiones móviles (Android / iOS) de Rutas App
 
-> Estado: fases 1, 2, 4, 5 y 6 implementadas en la rama `movil` (falta validar en dispositivo, probar el runner Android y la cuenta de Play Console). Complementa a [`PLAN.md`](PLAN.md).
+> Estado: fases 1, 2, 4, 5 y 6 implementadas (falta validar en dispositivo físico, probar el runner Android y la cuenta de Play Console). Complementa a [`PLAN.md`](PLAN.md).
 
 ## 1. Alcance
 

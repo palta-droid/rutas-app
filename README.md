@@ -163,7 +163,8 @@ git push origin v0.1.0
 
 ## Móvil (en desarrollo)
 
-La rama `movil` incluye la base para Android/iOS y la UI adaptativa (fases 1 y 2 de
+El proyecto incluye la base para Android/iOS, la UI adaptativa, la exportación
+por hoja de compartir y la integración nativa (fases 1, 2, 4, 5 y 6 de
 [`PLAN-MOVIL.md`](PLAN-MOVIL.md)). El motor de cálculo, la persistencia y los tests
 de Rust se comparten sin cambios.
 
@@ -239,8 +240,8 @@ El AAB queda en `src-tauri/gen/android/app/build/outputs/bundle/release/`.
    `ANDROID_KEY_ALIAS` y `ANDROID_KEY_PASSWORD`. Sin secretos, el APK debug
    manual sigue funcionando.
 
-iOS (fase 7) requiere macOS. Falta validar todo en un dispositivo real y probar
-el build de Android en el runner.
+iOS (fase 7) requiere macOS. Falta validar en un dispositivo físico y probar el
+runner de Android y la publicación en Play Console.
 
 ## Datos y respaldo
 
