@@ -161,6 +161,27 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
+## Móvil (en desarrollo)
+
+La rama `movil` incluye la base para Android/iOS y la UI adaptativa (fases 1 y 2 de
+[`PLAN-MOVIL.md`](PLAN-MOVIL.md)). El motor de cálculo, la persistencia y los tests
+de Rust se comparten sin cambios.
+
+Requisitos: Android Studio con SDK/NDK/JDK y los targets de Rust
+(`rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android`).
+
+```bash
+npm run android:init     # una sola vez: genera src-tauri/gen/android (versionar)
+npm run android:dev      # dispositivo/emulador con recarga en vivo
+npm run android:build    # APK debug
+npm run android:release  # AAB para la tienda
+```
+
+En móvil la navegación pasa a una barra inferior (Inicio, Calcular, Historial,
+Más) y las tablas se muestran como tarjetas. La exportación CSV/PDF por hoja de
+compartir es la fase 4; iOS (fase 7) requiere macOS. Falta validar en un
+dispositivo real.
+
 ## Datos y respaldo
 
 La base SQLite vive en el directorio de datos de la app (el identificador técnico
