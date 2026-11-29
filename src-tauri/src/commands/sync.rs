@@ -5,9 +5,7 @@
 //! en `ruta-db` y `ruta-sync`; el transporte, en `sincronizacion.rs`.
 
 use crate::commands::error::a_errores;
-use crate::sincronizacion::{
-    self, ResumenSincronizacion, CLAVE_CARPETA, CLAVE_NUBE_TOKEN, CLAVE_NUBE_URL,
-};
+use crate::sincronizacion::{self, ResumenSincronizacion, CLAVE_CARPETA};
 use crate::supabase;
 use ruta_core::ErrorValidacion;
 use ruta_db::{sync, vehiculos, viajes, Db, FiltroViajes, ResumenSync, Snapshot};
@@ -31,11 +29,10 @@ fn error_desde(mensaje: String) -> Vec<ErrorValidacion> {
 #[derive(Debug, Serialize)]
 pub struct EstadoSincronizacion {
     pub configurada: bool,
-    /// `nube`, `carpeta`, `saf` o `ninguno`.
+    /// `supabase`, `carpeta`, `saf` o `ninguno`.
     pub modo: String,
-    /// URL de la nube o ruta de la carpeta.
+    /// URL de Supabase o ruta de la carpeta.
     pub destino: String,
-    pub nube_url: String,
     pub supabase_url: String,
     pub supabase_anon: String,
     pub supabase_email: String,
@@ -51,14 +48,11 @@ pub struct EstadoSincronizacion {
 fn estado_actual(app: &AppHandle, db: &Db) -> Result<EstadoSincronizacion, Vec<ErrorValidacion>> {
     let (configurada, destino, modo) = sincronizacion::estado_destino(app, db);
 
-    let (device_id, device_name, nube_url) = {
+    let (device_id, device_name) = {
         let con = db.con();
         (
             sync::dispositivo_id(&con).map_err(a_errores)?,
             sync::dispositivo_nombre(&con).map_err(a_errores)?,
-            sync::leer_estado(&con, CLAVE_NUBE_URL)
-                .map_err(a_errores)?
-                .unwrap_or_default(),
         )
     };
 
@@ -78,7 +72,6 @@ fn estado_actual(app: &AppHandle, db: &Db) -> Result<EstadoSincronizacion, Vec<E
         configurada,
         modo,
         destino,
-        nube_url,
         supabase_url: supabase::url_guardada(db),
         supabase_anon: supabase::anon_guardada(db),
         supabase_email: supabase::email_guardado(db),
@@ -132,68 +125,6 @@ fn validar_url(url: &str) -> Result<&str, Vec<ErrorValidacion>> {
     Ok(url)
 }
 
-fn definir_nube_bloqueante(
-    app: &AppHandle,
-    url: &str,
-    token: &str,
-) -> Result<EstadoSincronizacion, Vec<ErrorValidacion>> {
-    let url = validar_url(url)?;
-    let token = token.trim();
-
-    if token.is_empty() {
-        return Err(general("Falta el token de sincronización."));
-    }
-
-    let db = app.state::<Db>();
-    supabase::desconectar(&db).map_err(error_desde)?;
-    {
-        let con = db.con();
-        sync::guardar_estado(&con, CLAVE_NUBE_URL, url).map_err(a_errores)?;
-        sync::guardar_estado(&con, CLAVE_NUBE_TOKEN, token).map_err(a_errores)?;
-    }
-
-    let _ = sincronizacion::sincronizar_si_configurada(app, &db, true).map_err(error_desde)?;
-    estado_actual(app, &db)
-}
-
-/// Conecta con un Cloudflare Worker y sincroniza por primera vez.
-#[tauri::command]
-pub async fn definir_nube_sync(
-    app: AppHandle,
-    url: String,
-    token: String,
-) -> Result<EstadoSincronizacion, Vec<ErrorValidacion>> {
-    tauri::async_runtime::spawn_blocking(move || definir_nube_bloqueante(&app, &url, &token))
-        .await
-        .map_err(tarea_fallida)?
-}
-
-fn quitar_nube_bloqueante(app: &AppHandle) -> Result<EstadoSincronizacion, Vec<ErrorValidacion>> {
-    let db = app.state::<Db>();
-    {
-        let con = db.con();
-        sync::borrar_estado(&con, CLAVE_NUBE_URL).map_err(a_errores)?;
-        sync::borrar_estado(&con, CLAVE_NUBE_TOKEN).map_err(a_errores)?;
-    }
-    estado_actual(app, &db)
-}
-
-/// Desconecta la nube. No borra los snapshots del servidor.
-#[tauri::command]
-pub async fn quitar_nube_sync(
-    app: AppHandle,
-) -> Result<EstadoSincronizacion, Vec<ErrorValidacion>> {
-    tauri::async_runtime::spawn_blocking(move || quitar_nube_bloqueante(&app))
-        .await
-        .map_err(tarea_fallida)?
-}
-
-fn limpiar_cloudflare(db: &Db) -> Result<(), Vec<ErrorValidacion>> {
-    let con = db.con();
-    sync::borrar_estado(&con, CLAVE_NUBE_URL).map_err(a_errores)?;
-    sync::borrar_estado(&con, CLAVE_NUBE_TOKEN).map_err(a_errores)
-}
-
 fn supabase_login_bloqueante(
     app: &AppHandle,
     url: &str,
@@ -205,17 +136,17 @@ fn supabase_login_bloqueante(
     let anon = anon.trim();
     let email = email.trim();
 
-    if anon.is_empty() || email.is_empty() || password.is_empty() {
-        return Err(general(
-            "Completa la URL, la publishable key (o anon legacy), el email y la contraseña.",
-        ));
+    if anon.is_empty() {
+        return Err(general("Falta la publishable key de Supabase."));
+    }
+    if email.is_empty() || password.is_empty() {
+        return Err(general("Completa el email y la contraseña."));
     }
 
     let sesion = supabase::iniciar_sesion(url, anon, email, password).map_err(error_desde)?;
 
     let db = app.state::<Db>();
     supabase::conectar(&db, &sesion).map_err(error_desde)?;
-    limpiar_cloudflare(&db)?;
 
     let _ = sincronizacion::sincronizar_si_configurada(app, &db, true).map_err(error_desde)?;
     estado_actual(app, &db)
@@ -248,10 +179,11 @@ fn supabase_registrar_bloqueante(
     let anon = anon.trim();
     let email = email.trim();
 
-    if anon.is_empty() || email.is_empty() || password.is_empty() {
-        return Err(general(
-            "Completa la URL, la publishable key (o anon legacy), el email y la contraseña.",
-        ));
+    if anon.is_empty() {
+        return Err(general("Falta la publishable key de Supabase."));
+    }
+    if email.is_empty() || password.is_empty() {
+        return Err(general("Completa el email y la contraseña."));
     }
 
     let resultado = supabase::registrar(url, anon, email, password).map_err(error_desde)?;
@@ -266,7 +198,6 @@ fn supabase_registrar_bloqueante(
     match resultado {
         Some(sesion) => {
             supabase::conectar(&db, &sesion).map_err(error_desde)?;
-            limpiar_cloudflare(&db)?;
             let _ =
                 sincronizacion::sincronizar_si_configurada(app, &db, true).map_err(error_desde)?;
             estado_actual(app, &db)
@@ -339,7 +270,6 @@ fn elegir_carpeta_bloqueante(
             sync::guardar_estado(&con, CLAVE_CARPETA, &etiqueta).map_err(a_errores)?;
         }
         supabase::desconectar(db).map_err(error_desde)?;
-        limpiar_cloudflare(db)?;
         let _ = sincronizacion::sincronizar_si_configurada(app, db, true).map_err(error_desde)?;
         return estado_actual(app, db);
     }
@@ -412,7 +342,6 @@ fn guardar_carpeta(db: &Db, ruta: &std::path::Path) -> Result<(), Vec<ErrorValid
     drop(con);
 
     supabase::desconectar(db).map_err(error_desde)?;
-    limpiar_cloudflare(db)?;
     Ok(())
 }
 

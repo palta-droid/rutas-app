@@ -36,8 +36,8 @@ pub fn run() {
             let db = Db::abrir(&ruta)
                 .map_err(|e| format!("no se pudo abrir {}: {e}", ruta.display()))?;
 
-            // El primer sync lo dispara la UI al montar, fuera del setup: con la
-            // nube configurada, hacerlo aquí retrasaría la ventana.
+            // El primer sync lo dispara la UI al montar, fuera del setup: con
+            // Supabase configurado, hacerlo aquí retrasaría la ventana.
             app.manage(db);
             sincronizacion::iniciar_bucle(app.handle().clone());
 
@@ -69,8 +69,6 @@ pub fn run() {
             commands::sync::elegir_carpeta_sync,
             commands::sync::definir_carpeta_sync,
             commands::sync::quitar_carpeta_sync,
-            commands::sync::definir_nube_sync,
-            commands::sync::quitar_nube_sync,
             commands::sync::supabase_login,
             commands::sync::supabase_registrar,
             commands::sync::supabase_logout,

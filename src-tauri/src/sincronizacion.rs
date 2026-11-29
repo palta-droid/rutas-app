@@ -1,11 +1,10 @@
-//! Transporte de sincronización: carpeta compartida o nube.
+//! Transporte de sincronización: Supabase o carpeta compartida.
 //!
 //! El motor no sabe dónde viven los datos: solo llama a listar/leer/escribir.
-//! Hay tres implementaciones: una ruta local (Syncthing/Nextcloud), una carpeta
-//! SAF en Android y un almacén HTTP (Cloudflare Worker + KV).
+//! Hay dos implementaciones: Supabase (PostgREST) y una carpeta local/SAF.
 
 use ruta_db::{sync, Db, Snapshot};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -19,10 +18,6 @@ use tauri::Wry;
 
 /// Clave de `sync_estado` con la carpeta elegida (ruta o URI de SAF).
 pub const CLAVE_CARPETA: &str = "carpeta_sync";
-/// Clave de `sync_estado` con la URL del Worker.
-pub const CLAVE_NUBE_URL: &str = "nube_url";
-/// Clave de `sync_estado` con el token del Worker.
-pub const CLAVE_NUBE_TOKEN: &str = "nube_token";
 /// Clave de `sync_estado` con la fecha del último sync correcto.
 pub const CLAVE_ULTIMO_SYNC: &str = "ultimo_sync";
 /// Clave de `sync_estado` con los snapshots vistos en el último descubrimiento.
@@ -45,98 +40,9 @@ pub struct ResumenSincronizacion {
     pub fecha: String,
 }
 
-/// Almacén HTTP: un Cloudflare Worker con KV.
-///
-/// El protocolo es el mismo que el de la carpeta: listar snapshots, leer uno y
-/// publicar el propio. El servidor no entiende de viajes ni de conflictos; solo
-/// guarda JSON por nombre.
-pub struct Nube {
-    base: String,
-    token: String,
-    agente: ureq::Agent,
-}
-
-impl Nube {
-    pub fn nuevo(base: impl Into<String>, token: impl Into<String>) -> Self {
-        let base = base.into().trim().trim_end_matches('/').to_string();
-        let agente = ureq::AgentBuilder::new()
-            .timeout_connect(Duration::from_secs(8))
-            .timeout(Duration::from_secs(20))
-            .build();
-
-        Self {
-            base,
-            token: token.into(),
-            agente,
-        }
-    }
-
-    fn autorizacion(&self) -> String {
-        format!("Bearer {}", self.token)
-    }
-
-    fn url(&self, ruta: &str) -> String {
-        format!("{}{ruta}", self.base)
-    }
-
-    fn listar(&self) -> Result<Vec<String>, String> {
-        #[derive(Deserialize)]
-        struct Respuesta {
-            #[serde(default)]
-            archivos: Vec<String>,
-        }
-
-        let texto = self
-            .agente
-            .get(&self.url("/snapshots"))
-            .set("Authorization", &self.autorizacion())
-            .call()
-            .map_err(error_http)?
-            .into_string()
-            .map_err(|e| format!("respuesta inválida de la nube: {e}"))?;
-
-        let respuesta: Respuesta = serde_json::from_str(&texto)
-            .map_err(|e| format!("respuesta inválida de la nube: {e}"))?;
-        Ok(respuesta.archivos)
-    }
-
-    fn leer(&self, nombre: &str) -> Result<String, String> {
-        self.agente
-            .get(&self.url(&format!("/snapshots/{nombre}")))
-            .set("Authorization", &self.autorizacion())
-            .call()
-            .map_err(error_http)?
-            .into_string()
-            .map_err(|e| format!("respuesta inválida de la nube: {e}"))
-    }
-
-    fn escribir(&self, nombre: &str, contenido: &str) -> Result<(), String> {
-        self.agente
-            .put(&self.url(&format!("/snapshots/{nombre}")))
-            .set("Authorization", &self.autorizacion())
-            .set("Content-Type", "application/json")
-            .send_string(contenido)
-            .map_err(error_http)?;
-        Ok(())
-    }
-}
-
-fn error_http(error: ureq::Error) -> String {
-    match error {
-        ureq::Error::Status(codigo, respuesta) => {
-            let cuerpo = respuesta.into_string().unwrap_or_default();
-            format!("la nube respondió {codigo}: {cuerpo}")
-        }
-        ureq::Error::Transport(transporte) => {
-            format!("no se pudo conectar con la nube: {transporte}")
-        }
-    }
-}
-
 /// Dónde viven los snapshots.
 pub enum Destino {
     Local(PathBuf),
-    Nube(Nube),
     Supabase(Supabase),
     #[cfg(target_os = "android")]
     Saf(Saf<Wry>),
@@ -161,7 +67,6 @@ impl Destino {
                 }
                 Ok(archivos)
             }
-            Destino::Nube(nube) => nube.listar(),
             Destino::Supabase(supabase) => supabase.listar(),
             #[cfg(target_os = "android")]
             Destino::Saf(saf) => saf.listar(),
@@ -172,7 +77,6 @@ impl Destino {
         match self {
             Destino::Local(ruta) => fs::read_to_string(ruta.join(nombre))
                 .map_err(|e| format!("no se pudo leer «{nombre}»: {e}")),
-            Destino::Nube(nube) => nube.leer(nombre),
             Destino::Supabase(supabase) => supabase.leer(nombre),
             #[cfg(target_os = "android")]
             Destino::Saf(saf) => saf.leer(nombre),
@@ -200,7 +104,6 @@ impl Destino {
                 }
                 Ok(())
             }
-            Destino::Nube(nube) => nube.escribir(nombre, contenido),
             Destino::Supabase(supabase) => supabase.escribir(nombre, contenido),
             #[cfg(target_os = "android")]
             Destino::Saf(saf) => saf.escribir(nombre, contenido),
@@ -208,29 +111,13 @@ impl Destino {
     }
 }
 
-/// Devuelve el almacén configurado. La nube gana sobre la carpeta y SAF.
+/// Devuelve el almacén configurado. Supabase gana sobre la carpeta y SAF.
 pub fn destino_configurado(app: &AppHandle, db: &Db) -> Result<Option<Destino>, String> {
     #[cfg(not(target_os = "android"))]
     let _ = app;
 
-    // Supabase gana sobre Cloudflare y sobre la carpeta.
     if let Some(sesion) = supabase::asegurar_sesion(db)? {
         return Ok(Some(Destino::Supabase(Supabase::nueva(sesion))));
-    }
-
-    let (nube_url, nube_token) = {
-        let con = db.con();
-        (
-            sync::leer_estado(&con, CLAVE_NUBE_URL).map_err(|e| e.to_string())?,
-            sync::leer_estado(&con, CLAVE_NUBE_TOKEN).map_err(|e| e.to_string())?,
-        )
-    };
-
-    if let (Some(url), Some(token)) = (
-        nube_url.filter(|valor| !valor.trim().is_empty()),
-        nube_token.filter(|valor| !valor.trim().is_empty()),
-    ) {
-        return Ok(Some(Destino::Nube(Nube::nuevo(url, token))));
     }
 
     #[cfg(target_os = "android")]
@@ -267,22 +154,6 @@ pub fn estado_destino(app: &AppHandle, db: &Db) -> (bool, String, String) {
 
     if supabase::hay_sesion(db) {
         return (true, supabase::url_guardada(db), "supabase".to_string());
-    }
-
-    let (nube_url, nube_token) = {
-        let con = db.con();
-        (
-            sync::leer_estado(&con, CLAVE_NUBE_URL).ok().flatten(),
-            sync::leer_estado(&con, CLAVE_NUBE_TOKEN).ok().flatten(),
-        )
-    };
-
-    if let (Some(url), Some(token)) = (
-        nube_url.filter(|valor| !valor.trim().is_empty()),
-        nube_token.filter(|valor| !valor.trim().is_empty()),
-    ) {
-        let _ = token;
-        return (true, url, "nube".to_string());
     }
 
     #[cfg(target_os = "android")]
@@ -334,8 +205,8 @@ fn mismo_contenido(existente: &str, actual: &Snapshot) -> bool {
 /// Un ciclo completo: exportar, fusionar los remotos, aplicar y publicar.
 ///
 /// Con `descubrir = false` se usan los nombres vistos la última vez. Así el
-/// bucle de 15 s no hace `list` en cada vuelta (Cloudflare KV limita las listas
-/// del plan gratuito). Los comandos manuales y el arranque pasan `true`.
+/// bucle de 15 s no lista en cada vuelta. Los comandos manuales y el arranque
+/// pasan `true`.
 pub fn sincronizar(
     db: &Db,
     destino: &Destino,
@@ -575,136 +446,5 @@ mod tests {
 
         let resumen = sincronizar(&db, &destino, true).unwrap();
         assert_eq!(resumen.archivos, 0);
-    }
-
-    /// Servidor HTTP mínimo para probar el cliente de la nube sin red.
-    fn leer_peticion(socket: &mut std::net::TcpStream) -> String {
-        use std::io::Read;
-
-        fn encontrar(pajar: &[u8], aguja: &[u8]) -> Option<usize> {
-            pajar
-                .windows(aguja.len())
-                .position(|ventana| ventana == aguja)
-        }
-
-        let mut datos = Vec::new();
-        let mut buffer = [0u8; 16 * 1024];
-
-        loop {
-            let leidos = socket.read(&mut buffer).unwrap();
-            if leidos == 0 {
-                break;
-            }
-            datos.extend_from_slice(&buffer[..leidos]);
-
-            let Some(fin_cabeceras) = encontrar(&datos, b"\r\n\r\n") else {
-                continue;
-            };
-
-            let cabeceras = String::from_utf8_lossy(&datos[..fin_cabeceras]).to_ascii_lowercase();
-            let largo = cabeceras
-                .lines()
-                .find_map(|linea| linea.strip_prefix("content-length:"))
-                .and_then(|valor| valor.trim().parse::<usize>().ok())
-                .unwrap_or(0);
-
-            if datos.len() >= fin_cabeceras + 4 + largo {
-                break;
-            }
-        }
-
-        String::from_utf8_lossy(&datos).to_string()
-    }
-
-    fn servidor_http(
-        estado: &'static str,
-        cuerpo: &'static str,
-        linea_esperada: &'static str,
-    ) -> (String, std::thread::JoinHandle<String>) {
-        use std::io::Write;
-
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let puerto = listener.local_addr().unwrap().port();
-
-        let hilo = std::thread::spawn(move || {
-            let (mut socket, _) = listener.accept().unwrap();
-            let peticion = leer_peticion(&mut socket);
-
-            assert!(
-                peticion.starts_with(linea_esperada),
-                "petición inesperada: {peticion}"
-            );
-
-            let respuesta = format!(
-                "HTTP/1.1 {estado}\r\nContent-Type: application/json\r\n\
-                 Content-Length: {}\r\nConnection: close\r\n\r\n{cuerpo}",
-                cuerpo.len()
-            );
-            socket.write_all(respuesta.as_bytes()).unwrap();
-            peticion
-        });
-
-        (format!("http://127.0.0.1:{puerto}"), hilo)
-    }
-
-    #[test]
-    fn la_nube_lista_snapshots_con_autorizacion() {
-        let (url, hilo) = servidor_http(
-            "200 OK",
-            r#"{"archivos":["rutas-a.json","rutas-b.json"]}"#,
-            "GET /snapshots HTTP/1.1",
-        );
-
-        let nube = Nube::nuevo(url, "secreto");
-        assert_eq!(nube.listar().unwrap(), vec!["rutas-a.json", "rutas-b.json"]);
-
-        let peticion = hilo.join().unwrap().to_ascii_lowercase();
-        assert!(peticion.contains("authorization: bearer secreto"));
-    }
-
-    #[test]
-    fn la_nube_publica_el_snapshot_propio() {
-        let (url, hilo) = servidor_http(
-            "200 OK",
-            r#"{"ok":true}"#,
-            "PUT /snapshots/rutas-abc.json HTTP/1.1",
-        );
-
-        let nube = Nube::nuevo(url, "secreto");
-        nube.escribir("rutas-abc.json", r#"{"version":1}"#).unwrap();
-
-        let peticion = hilo.join().unwrap();
-        assert!(peticion.contains(r#"{"version":1}"#));
-    }
-
-    #[test]
-    fn la_nube_lee_un_snapshot() {
-        let (url, hilo) = servidor_http(
-            "200 OK",
-            r#"{"version":1,"viajes":[]}"#,
-            "GET /snapshots/rutas-abc.json HTTP/1.1",
-        );
-
-        let nube = Nube::nuevo(url, "secreto");
-        assert_eq!(
-            nube.leer("rutas-abc.json").unwrap(),
-            r#"{"version":1,"viajes":[]}"#
-        );
-        hilo.join().unwrap();
-    }
-
-    #[test]
-    fn la_nube_reporta_errores_http() {
-        let (url, hilo) = servidor_http(
-            "401 Unauthorized",
-            r#"{"error":"no autorizado"}"#,
-            "GET /snapshots HTTP/1.1",
-        );
-
-        let nube = Nube::nuevo(url, "malo");
-        let error = nube.listar().unwrap_err();
-        assert!(error.contains("401"), "error inesperado: {error}");
-
-        hilo.join().unwrap();
     }
 }

@@ -28,10 +28,6 @@ rutas-app/
 ├─ crates/ruta-sync/      # Fusión pura entre dispositivos (LWW + tombstones)
 │  ├─ src/lib.rs
 │  └─ tests/merge.rs
-├─ worker/                # Cloudflare Worker + KV para el modo nube
-│  ├─ src/index.js
-│  ├─ wrangler.toml.example
-│  └─ README.md
 ├─ supabase/              # Esquema y guía del modo Supabase
 │  ├─ schema.sql
 │  └─ README.md
@@ -151,12 +147,9 @@ Ambos exports respetan el rango de fechas elegido.
 
 ## Sincronización entre dispositivos
 
-Estado: **implementada**. Hay tres transportes intercambiables:
+Estado: **implementada**. Hay dos transportes intercambiables:
 
-- **Supabase** (recomendado si vas a distribuir la app): Postgres + Auth, con
-  cuenta por usuario.
-- **Cloudflare Worker + KV** (recomendado para uso personal): sin cuentas por
-  usuario, un token compartido.
+- **Supabase** (recomendado): Postgres + Auth, con cuenta por usuario.
 - **Carpeta compartida** (Syncthing/Nextcloud): sin terceros ni cuentas.
 
 Además, el respaldo manual a JSON siempre está disponible.
@@ -171,7 +164,7 @@ lógica de conflictos del lado del servidor.
 
 ```
 PC ──escribe──> rutas-<pc>.json ─┐
-                                 ├── Supabase / Worker / carpeta ──> merge local
+                                 ├── Supabase / carpeta ──> merge local
 Android ─escribe> rutas-<phone>.json ─┘
 ```
 
@@ -224,19 +217,9 @@ Para un despliegue con varios usuarios:
   Supabase y usa `VITE_SUPABASE_SIGNUP=0` para ocultar **Crear cuenta**.
 - Todos los usuarios comparten tu proyecto y sus cuotas; RLS los aísla.
 
-### Alternativa: Cloudflare Worker
-
-Sin cuentas por usuario, pero tienes que desplegar el Worker una vez:
-
-1. Sigue [`worker/README.md`](worker/README.md). Obtendrás una URL
-   `https://rutas-sync.<cuenta>.workers.dev` y un token (`SYNC_TOKEN`).
-2. En la app: **Configuración → Sincronización → Cloudflare Worker**, pega URL y
-   token, y pulsa **Conectar nube**.
-3. Repite en el otro dispositivo con la misma URL y el mismo token.
-
 ### Alternativa: carpeta compartida
 
-Sin nube, pero requiere Syncthing o Nextcloud:
+Sin cuentas ni servidores, pero requiere Syncthing o Nextcloud:
 
 1. Comparte una carpeta entre el PC y el teléfono con Syncthing.
 2. En la app: **Configuración → Sincronización → Carpeta compartida**.
@@ -254,9 +237,9 @@ datos sin ningún proveedor, y el merge no duplica. En Android la exportación u
 la hoja de compartir; la importación usa el selector de archivos del sistema.
 
 La app sincroniza al abrir, cada 15 segundos y al volver a primer plano. El botón
-**Sincronizar ahora** fuerza un ciclo. Para no gastar las 1.000 listas diarias del
-plan gratuito de Cloudflare KV, descubre dispositivos nuevos al abrir/manual y
-cada 5 minutos; el resto de ciclos usa la lista cacheada.
+**Sincronizar ahora** fuerza un ciclo. Para no listar dispositivos en cada
+vuelta, la app los descubre al abrir/manual y cada 5 minutos; el resto de ciclos
+usa la lista cacheada.
 
 ### Comandos
 
@@ -265,7 +248,6 @@ cada 5 minutos; el resto de ciclos usa la lista cacheada.
 | `estado_sincronizacion` | Destino, identidad, datos y último sync. |
 | `definir_nombre_dispositivo` | Nombre legible ("PC Gabriel", "Pixel"). |
 | `supabase_login` / `supabase_registrar` / `supabase_logout` | Cuenta y sesión. |
-| `definir_nube_sync` / `quitar_nube_sync` | Conecta o desconecta el Worker. |
 | `elegir_carpeta_sync` | Abre el selector de carpeta y sincroniza. |
 | `definir_carpeta_sync` | Fija la ruta sin diálogo (escritorio). |
 | `quitar_carpeta_sync` | Desactiva la carpeta (en Android libera SAF). |
@@ -280,10 +262,8 @@ y reintenta en la vuelta siguiente.
 
 - Supabase gratuito pausa el proyecto tras 7 días sin actividad; el primer
   request lo despierta.
-- El plan gratuito de Cloudflare KV sobra para este volumen, pero el token es la
-  única protección del Worker: usa uno largo y no lo compartas.
-- Las credenciales (token del Worker o sesión de Supabase) se guardan en la
-  SQLite local del dispositivo, sin cifrar.
+- Las credenciales (sesión de Supabase) se guardan en la SQLite local del
+  dispositivo, sin cifrar.
 - En Android la sincronización automática ocurre con la app abierta; el sistema
   puede suspender el hilo en segundo plano. Al reanudar se fuerza un ciclo.
 - Si Android revoca el permiso de la carpeta SAF, hay que volver a elegirla.
@@ -492,7 +472,7 @@ sumando líneas ya redondeadas, así el desglose siempre cuadra con el total.
 | 7. Reportes y export CSV/PDF | ✅ |
 | 8. Pulido e instalador | ✅ |
 | 9. Sync: esquema v2, merge y export/import JSON | ✅ |
-| 10. Sync automático (Supabase + Worker + carpeta + respaldo) | ✅ (falta validar en Android físico) |
+| 10. Sync automático (Supabase + carpeta + respaldo) | ✅ (falta validar en Android físico) |
 
 Estado móvil:
 
@@ -504,10 +484,9 @@ Estado móvil:
 
 ## Pendientes
 
-- [ ] **Validar el sync en Android** — conectar Supabase (o Cloudflare/carpeta)
-      y comprobar que los viajes llegan en ambos sentidos.
-- [ ] **Crear el proyecto de Supabase** y ejecutar [`supabase/schema.sql`](supabase/schema.sql);
-      opcionalmente desplegar el Worker de [`worker/`](worker/README.md).
+- [ ] **Validar el sync en Android** — conectar Supabase (o una carpeta) y
+      comprobar que los viajes llegan en ambos sentidos.
+- [ ] **Crear el proyecto de Supabase** y ejecutar [`supabase/schema.sql`](supabase/schema.sql).
 - [ ] **iOS (fase 7)** — requiere **macOS con Xcode y CocoaPods**; no se puede
       compilar desde Windows/Linux. Falta: `tauri ios init`, hoja de compartir en
       iOS, safe areas/barra de estado, firma, TestFlight y App Store.
@@ -516,4 +495,4 @@ Estado móvil:
       versionado y probar el APK que genera.
 - [ ] Configurar los secretos de firma y subir el primer AAB a **Play Console**
       (internal testing).
-- [x] Subir la versión a **0.3.0** y publicar el tag de release.
+- [x] Subir la versión a **0.3.1** y publicar el tag de release.

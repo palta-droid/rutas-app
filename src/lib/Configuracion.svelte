@@ -13,7 +13,6 @@
   import {
     definirNombreDispositivo,
     definirCarpetaSync,
-    definirNubeSync,
     elegirCarpetaSync,
     enTauri,
     estadoSincronizacion,
@@ -22,7 +21,6 @@
     importarSyncTexto,
     obtenerConfiguracion,
     quitarCarpetaSync,
-    quitarNubeSync,
     sincronizarAhora,
     supabaseLogin,
     supabaseLogout,
@@ -46,9 +44,6 @@
 
   let sync = $state<EstadoSincronizacion | null>(null)
   let nombreDispositivo = $state('')
-  let nubeUrl = $state('')
-  let nubeToken = $state('')
-  let editandoNube = $state(false)
   let supabaseUrl = $state(SUPABASE_URL)
   let supabaseAnon = $state(SUPABASE_PUBLISHABLE_KEY)
   let supabaseEmail = $state('')
@@ -70,6 +65,21 @@
       : String(e)
   }
 
+  /** Valida solo lo que el usuario debe completar. */
+  function errorDatosSupabase(): string {
+    const faltanConexion =
+      !SUPABASE_PRECONFIGURADO &&
+      (!supabaseUrl.trim() || !supabaseAnon.trim())
+
+    if (faltanConexion) {
+      return 'Completa la URL, la publishable key, el email y la contraseña.'
+    }
+    if (!supabaseEmail.trim() || !supabasePassword) {
+      return 'Completa el email y la contraseña.'
+    }
+    return ''
+  }
+
   function formatearFecha(iso: string | null): string {
     if (!iso) return 'Nunca'
     const fecha = new Date(iso)
@@ -83,7 +93,6 @@
   function nombreModo(modo: string): string {
     const nombres: Record<string, string> = {
       supabase: 'Supabase',
-      nube: 'Cloudflare Worker',
       carpeta: 'Carpeta',
       saf: 'Carpeta (SAF)',
       ninguno: 'Sin configurar',
@@ -95,7 +104,6 @@
     try {
       sync = await estadoSincronizacion()
       nombreDispositivo = sync.device_name
-      nubeUrl = sync.nube_url
       supabaseUrl = SUPABASE_URL || sync.supabase_url
       supabaseAnon = SUPABASE_PUBLISHABLE_KEY || sync.supabase_anon
       supabaseEmail = sync.supabase_email
@@ -176,55 +184,11 @@
     }
   }
 
-  async function conectarNube() {
-    if (syncOcupado) return
-    if (!nubeUrl.trim() || !nubeToken.trim()) {
-      syncError = 'Completa la URL y el token del Worker.'
-      return
-    }
-    syncOcupado = true
-    syncError = ''
-    syncMensaje = ''
-    try {
-      sync = await definirNubeSync(nubeUrl, nubeToken)
-      nubeUrl = sync.nube_url
-      nubeToken = ''
-      editandoNube = false
-      nombreDispositivo = sync.device_name
-      syncMensaje = 'Nube conectada. La sincronización automática queda activada.'
-    } catch (e) {
-      syncError = mensajeDeError(e)
-    } finally {
-      syncOcupado = false
-    }
-  }
-
-  async function desconectarNube() {
-    if (syncOcupado) return
-    syncOcupado = true
-    syncError = ''
-    syncMensaje = ''
-    try {
-      sync = await quitarNubeSync()
-      ultimoResumen = null
-      editandoNube = false
-      syncMensaje = 'Nube desconectada. Los snapshots del servidor no se borran.'
-    } catch (e) {
-      syncError = mensajeDeError(e)
-    } finally {
-      syncOcupado = false
-    }
-  }
-
   async function iniciarSupabase() {
     if (syncOcupado) return
-    if (
-      !supabaseUrl.trim() ||
-      !supabaseAnon.trim() ||
-      !supabaseEmail.trim() ||
-      !supabasePassword
-    ) {
-      syncError = 'Completa la URL, la anon key, el email y la contraseña.'
+    const errorDatos = errorDatosSupabase()
+    if (errorDatos) {
+      syncError = errorDatos
       return
     }
     syncOcupado = true
@@ -252,13 +216,9 @@
 
   async function registrarSupabase() {
     if (syncOcupado) return
-    if (
-      !supabaseUrl.trim() ||
-      !supabaseAnon.trim() ||
-      !supabaseEmail.trim() ||
-      !supabasePassword
-    ) {
-      syncError = 'Completa la URL, la anon key, el email y la contraseña.'
+    const errorDatos = errorDatosSupabase()
+    if (errorDatos) {
+      syncError = errorDatos
       return
     }
     syncOcupado = true
@@ -492,7 +452,10 @@
     <header class="encabezado">
       <div>
         <h2>Sincronización entre dispositivos</h2>
-        <p>Comparte el historial entre el PC y Android sin instalar apps extra.</p>
+        <p>
+          Sincroniza con Supabase o una carpeta compartida. También puedes
+          exportar e importar un respaldo.
+        </p>
       </div>
     </header>
 
@@ -573,13 +536,17 @@
           antigua <code>anon</code>). La misma cuenta sirve para el PC y el
           teléfono.
         </p>
-        <div class="sync-nombre">
-          {#if SUPABASE_PRECONFIGURADO}
-            <p class="ayuda">
-              Proyecto configurado por la app:
-              <code>{supabaseUrl}</code>.
-            </p>
-          {:else}
+        {#if SUPABASE_PRECONFIGURADO}
+          <p class="ayuda">
+            Proyecto configurado por la app: <code>{supabaseUrl}</code>.
+            Solo necesitas tu cuenta: email y contraseña.
+          </p>
+        {:else}
+          <p class="ayuda">
+            Esta compilación no trae un proyecto configurado. Pega la URL y la
+            publishable key de tu Supabase.
+          </p>
+          <div class="sync-nombre">
             <label for="supabase-url">Project URL</label>
             <input
               id="supabase-url"
@@ -596,7 +563,9 @@
               placeholder="sb_publishable_... o eyJ..."
               disabled={!hayBackend || syncOcupado}
             />
-          {/if}
+          </div>
+        {/if}
+        <div class="sync-nombre">
           <label for="supabase-email">Email</label>
           <input
             id="supabase-email"
@@ -653,86 +622,10 @@
       {/if}
     </div>
 
-    <details class="avanzado" open={sync?.modo === 'nube'}>
-      <summary>Cloudflare Worker (alternativa)</summary>
-      <p class="ayuda">Se usa solo si Supabase no está conectado.</p>
-
-      <div class="bloque">
-        {#if sync?.modo === 'nube' && !editandoNube}
-          <p class="ayuda">
-            Conectado a <code>{sync.nube_url}</code>. La app sube su snapshot y
-            recibe los de los demás cada 15 segundos.
-          </p>
-          <div class="acciones">
-            <button
-              class="secundario"
-              type="button"
-              onclick={() => (editandoNube = true)}
-              disabled={syncOcupado}
-            >
-              Cambiar URL o token
-            </button>
-            <button
-              class="peligro"
-              type="button"
-              onclick={desconectarNube}
-              disabled={syncOcupado}
-            >
-              Desconectar nube
-            </button>
-          </div>
-        {:else}
-          <p class="ayuda">
-            Pega la URL del Worker y el token que definiste con
-            <code>wrangler secret put SYNC_TOKEN</code>.
-          </p>
-          <div class="sync-nombre">
-            <label for="nube-url">URL del Worker</label>
-            <input
-              id="nube-url"
-              type="url"
-              bind:value={nubeUrl}
-              placeholder="https://rutas-sync.tu-cuenta.workers.dev"
-              disabled={!hayBackend || syncOcupado}
-            />
-            <label for="nube-token">Token</label>
-            <input
-              id="nube-token"
-              type="password"
-              bind:value={nubeToken}
-              placeholder="token secreto"
-              disabled={!hayBackend || syncOcupado}
-            />
-          </div>
-          <div class="acciones">
-            <button
-              class="primario"
-              type="button"
-              onclick={conectarNube}
-              disabled={!hayBackend || syncOcupado}
-            >
-              Conectar nube
-            </button>
-            {#if sync?.modo === 'nube'}
-              <button
-                class="secundario"
-                type="button"
-                onclick={() => (editandoNube = false)}
-                disabled={syncOcupado}
-              >
-                Cancelar
-              </button>
-            {/if}
-          </div>
-        {/if}
-      </div>
-    </details>
-
-    {#if sync?.modo !== 'nube'}
       <details class="avanzado">
         <summary>Carpeta compartida (Syncthing / Nextcloud)</summary>
         <p class="ayuda">
-          Alternativa sin nube: elige una carpeta que Syncthing mueva entre el PC
+          Alternativa: elige una carpeta que Syncthing mueva entre el PC
           y el teléfono. En Android el selector del sistema pide permiso SAF.
         </p>
         <div class="acciones">
@@ -758,7 +651,6 @@
           {/if}
         </div>
       </details>
-    {/if}
 
     {#if sync?.configurada}
       <div class="acciones">
@@ -1029,6 +921,23 @@
     font-size: 0.84rem;
     font-weight: 600;
     color: var(--texto-suave);
+  }
+
+  .sync-nombre input {
+    width: 100%;
+    min-width: 0;
+    border: 1px solid var(--borde);
+    border-radius: 8px;
+    padding: 0.55rem 0.7rem;
+    font: inherit;
+    color: var(--texto);
+    background: #f8fafb;
+    outline: none;
+  }
+
+  .sync-nombre input:disabled {
+    color: var(--texto-suave);
+    cursor: not-allowed;
   }
 
   .fila {

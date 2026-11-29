@@ -229,11 +229,10 @@ export async function plataforma(): Promise<string> {
 /** Identidad, volumen de datos y estado del transporte. */
 export interface EstadoSincronizacion {
   configurada: boolean
-  /** `nube`, `carpeta`, `saf` o `ninguno`. */
+  /** `supabase`, `carpeta`, `saf` o `ninguno`. */
   modo: string
-  /** URL de la nube o ruta de la carpeta. */
+  /** URL de Supabase o ruta de la carpeta. */
   destino: string
-  nube_url: string
   supabase_url: string
   supabase_anon: string
   supabase_email: string
@@ -285,19 +284,6 @@ export async function definirNombreDispositivo(nombre: string): Promise<void> {
 /** Abre el selector nativo (carpeta en escritorio, SAF en Android). */
 export async function elegirCarpetaSync(): Promise<EstadoSincronizacion> {
   return invoke<EstadoSincronizacion>('elegir_carpeta_sync')
-}
-
-/** Conecta con un Cloudflare Worker y sincroniza por primera vez. */
-export async function definirNubeSync(
-  url: string,
-  token: string,
-): Promise<EstadoSincronizacion> {
-  return invoke<EstadoSincronizacion>('definir_nube_sync', { url, token })
-}
-
-/** Desconecta la nube; no borra los snapshots del servidor. */
-export async function quitarNubeSync(): Promise<EstadoSincronizacion> {
-  return invoke<EstadoSincronizacion>('quitar_nube_sync')
 }
 
 /** Inicia sesión en Supabase (email/contraseña). */

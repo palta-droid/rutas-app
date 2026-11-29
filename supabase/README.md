@@ -1,7 +1,7 @@
 # Supabase para Rutas App
 
-Alternativa administrada a Cloudflare Worker: Postgres + Auth + API REST, con
-plan gratuito. La app guarda un snapshot JSON por usuario y dispositivo.
+Sincronización administrada: Postgres + Auth + API REST, con plan gratuito.
+La app guarda un snapshot JSON por usuario y dispositivo.
 
 ## 1. Crear el proyecto
 

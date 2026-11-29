@@ -21,7 +21,7 @@
   let salud = $state<Salud | null>(null)
 
   // La versión la informa el backend; si aún no respondió usamos la del Cargo.
-  const version = $derived(salud?.version ?? '0.3.0')
+  const version = $derived(salud?.version ?? '0.3.1')
 
   const secciones = [
     { id: 'panel', nombre: 'Panel', icono: '◧' },
@@ -55,7 +55,7 @@
     },
     configuracion: {
       titulo: 'Configuración',
-      subtitulo: 'Defaults globales para las rutas nuevas.',
+      subtitulo: 'Defaults, sincronización entre dispositivos y respaldos.',
     },
   }
 
