@@ -1,0 +1,29 @@
+# Rust
+/target
+/src-tauri/target
+**/*.rs.bk
+
+# Frontend
+/node_modules
+/dist
+.vite
+
+# Entorno
+.env
+.env.*
+!.env.example
+
+# Tauri
+/src-tauri/gen
+
+# Editores y sistema
+.DS_Store
+*.swp
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Datos locales de la app
+*.sqlite
+*.sqlite3
+*.db

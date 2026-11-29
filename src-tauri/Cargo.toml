@@ -1,0 +1,25 @@
+[package]
+name = "rutas-app"
+description = "Calculadora y bitácora de costos de ruta"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+name = "rutas_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+ruta-core = { path = "../crates/ruta-core" }
+ruta-db = { path = "../crates/ruta-db" }
+tauri = { version = "2", features = [] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+rust_decimal = { workspace = true }
+csv = "1.4"
+printpdf = { version = "0.13", default-features = false }
+tauri-plugin-dialog = "2"

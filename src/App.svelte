@@ -1,0 +1,310 @@
+<script lang="ts">
+  import { onMount } from 'svelte'
+  import { enTauri, ping, type Salud } from './lib/ipc'
+  import Calculadora from './lib/Calculadora.svelte'
+  import Configuracion from './lib/Configuracion.svelte'
+  import Historial from './lib/Historial.svelte'
+  import Panel from './lib/Panel.svelte'
+  import Reportes from './lib/Reportes.svelte'
+  import Vehiculos from './lib/Vehiculos.svelte'
+
+  type Estado = 'cargando' | 'ok' | 'error' | 'navegador'
+  type Vista =
+    | 'panel'
+    | 'calculadora'
+    | 'historial'
+    | 'vehiculos'
+    | 'reportes'
+    | 'configuracion'
+
+  let vista = $state<Vista>('panel')
+  let estado = $state<Estado>('cargando')
+  let salud = $state<Salud | null>(null)
+
+  // La versión la informa el backend; si aún no respondió usamos la del Cargo.
+  const version = $derived(salud?.version ?? '0.1.0')
+
+  const secciones = [
+    { id: 'panel', nombre: 'Panel', icono: '◧' },
+    { id: 'calculadora', nombre: 'Calculadora', icono: '▤' },
+    { id: 'historial', nombre: 'Historial', icono: '▥' },
+    { id: 'vehiculos', nombre: 'Vehículos', icono: '▦' },
+    { id: 'reportes', nombre: 'Reportes', icono: '◔' },
+    { id: 'configuracion', nombre: 'Configuración', icono: '⚙' },
+  ] as const
+
+  const titulos: Record<Vista, { titulo: string; subtitulo: string }> = {
+    panel: {
+      titulo: 'Panel',
+      subtitulo: 'Resumen de tu operación y accesos rápidos.',
+    },
+    calculadora: {
+      titulo: 'Calculadora',
+      subtitulo: 'Completa los datos y revisa el desglose en vivo.',
+    },
+    historial: {
+      titulo: 'Historial',
+      subtitulo: 'Viajes guardados con los valores que se usaron ese día.',
+    },
+    vehiculos: {
+      titulo: 'Vehículos',
+      subtitulo: 'Perfiles con rendimiento y tarifas para precargar la calculadora.',
+    },
+    reportes: {
+      titulo: 'Reportes',
+      subtitulo: 'Totales por período y exportación a CSV o PDF.',
+    },
+    configuracion: {
+      titulo: 'Configuración',
+      subtitulo: 'Defaults globales para las rutas nuevas.',
+    },
+  }
+
+  function navegar(destino: Vista) {
+    vista = destino
+  }
+
+  onMount(async () => {
+    if (!enTauri()) {
+      estado = 'navegador'
+      return
+    }
+    try {
+      salud = await ping()
+      estado = 'ok'
+    } catch {
+      estado = 'error'
+    }
+  })
+</script>
+
+<div class="shell">
+  <aside class="sidebar">
+    <div class="marca">
+      <span class="logo">▲</span>
+      <div>
+        <strong>Rutas App</strong>
+        <small>v{version} · MVP</small>
+      </div>
+    </div>
+
+    <nav>
+      {#each secciones as item (item.id)}
+        <button
+          class="nav-item"
+          class:activo={vista === item.id}
+          onclick={() => navegar(item.id)}
+        >
+          <span class="icono">{item.icono}</span>
+          <span class="texto">{item.nombre}</span>
+        </button>
+      {/each}
+    </nav>
+
+    <div class="pie-sidebar">
+      {#if estado === 'ok'}
+        <span class="punto ok"></span><span class="pie-texto">Backend conectado</span>
+      {:else if estado === 'navegador'}
+        <span class="punto aviso"></span><span class="pie-texto">Modo navegador</span>
+      {:else if estado === 'error'}
+        <span class="punto mal"></span><span class="pie-texto">Sin conexión</span>
+      {:else}
+        <span class="punto"></span><span class="pie-texto">Conectando…</span>
+      {/if}
+    </div>
+  </aside>
+
+  <main>
+    <header>
+      <div>
+        <h1>{titulos[vista].titulo}</h1>
+        <p class="subtitulo">{titulos[vista].subtitulo}</p>
+      </div>
+    </header>
+
+    {#if vista === 'calculadora'}
+      <Calculadora />
+    {:else if vista === 'historial'}
+      <Historial />
+    {:else if vista === 'vehiculos'}
+      <Vehiculos />
+    {:else if vista === 'reportes'}
+      <Reportes />
+    {:else if vista === 'configuracion'}
+      <Configuracion />
+    {:else}
+      <Panel {navegar} />
+    {/if}
+  </main>
+</div>
+
+<style>
+  .shell {
+    display: grid;
+    grid-template-columns: 252px 1fr;
+    height: 100%;
+  }
+
+  .sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 1.75rem;
+    padding: 1.5rem 1rem;
+    background: #101d26;
+    color: #dbe4ec;
+  }
+
+  .marca {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0 0.5rem;
+  }
+
+  .logo {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    background: var(--acento);
+    color: white;
+    font-size: 1.05rem;
+  }
+
+  .marca strong {
+    display: block;
+    font-size: 1rem;
+  }
+
+  .marca small {
+    color: #8fa3b5;
+    font-size: 0.8rem;
+  }
+
+  nav {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    width: 100%;
+    padding: 0.6rem 0.75rem;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #c3d1dd;
+    text-align: left;
+    cursor: pointer;
+    font-size: 0.95rem;
+  }
+
+  .nav-item:hover {
+    background: rgb(255 255 255 / 5%);
+    color: #fff;
+  }
+
+  .nav-item.activo {
+    background: rgb(255 255 255 / 8%);
+    color: #fff;
+  }
+
+  .icono {
+    width: 1.1rem;
+    text-align: center;
+    opacity: 0.85;
+  }
+
+  .pie-sidebar {
+    margin-top: auto;
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.75rem;
+    font-size: 0.82rem;
+    color: #9fb2c2;
+    border-top: 1px solid #223340;
+  }
+
+  .punto {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #6b7f90;
+  }
+
+  .punto.ok {
+    background: #34d399;
+  }
+
+  .punto.aviso {
+    background: #fbbf24;
+  }
+
+  .punto.mal {
+    background: #f87171;
+  }
+
+  main {
+    overflow-y: auto;
+    min-width: 0;
+    padding: 2rem 2.25rem 3rem;
+  }
+
+  header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+  }
+
+  h1 {
+    font-size: 1.55rem;
+  }
+
+  .subtitulo {
+    color: var(--texto-suave);
+    font-size: 0.95rem;
+    margin-top: 0.25rem;
+  }
+
+  @media (max-width: 900px) {
+    .shell {
+      grid-template-columns: 64px 1fr;
+    }
+
+    .sidebar {
+      padding: 1.25rem 0.5rem;
+    }
+
+    .marca {
+      justify-content: center;
+      padding: 0;
+    }
+
+    .marca div,
+    .texto,
+    .pie-texto {
+      display: none;
+    }
+
+    .nav-item {
+      justify-content: center;
+      padding: 0.6rem 0;
+    }
+
+    .pie-sidebar {
+      justify-content: center;
+      padding: 0.75rem 0;
+    }
+
+    main {
+      padding: 1.5rem 1.25rem 2.5rem;
+    }
+  }
+</style>

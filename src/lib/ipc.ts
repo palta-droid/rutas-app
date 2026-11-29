@@ -1,0 +1,233 @@
+// Puente tipado con el backend Rust. Los nombres de los tipos reflejan los
+// structs de `ruta-core` / `src-tauri::commands`.
+
+import { invoke } from '@tauri-apps/api/core'
+
+export interface Salud {
+  ok: boolean
+  version: string
+  mensaje: string
+}
+
+export interface ErrorValidacion {
+  campo: string
+  mensaje: string
+}
+
+export interface CostoAdicional {
+  concepto: string
+  monto: number
+}
+
+/** Variables del cálculo. Los montos van en CLP. */
+export interface EntradaCalculo {
+  distancia_km: number
+  precio_combustible_l: number
+  rendimiento_km_l: number
+  horas_conduccion: number
+  tarifa_hora: number
+  porcentaje_ganancia: number
+  recargo_nocturno_pct: number
+  es_nocturno: boolean
+  costos_adicionales: CostoAdicional[]
+}
+
+export interface DesgloseCosto {
+  litros: number
+  costo_combustible: number
+  costo_conduccion: number
+  costos_adicionales_total: number
+  costo_total: number
+  porcentaje_ganancia: number
+  ganancia: number
+  precio_cliente: number
+  es_nocturno: boolean
+  recargo_nocturno_pct: number
+  recargo_nocturno: number
+  precio_final: number
+  costo_por_km: number | null
+  precio_final_por_km: number | null
+}
+
+/** Snapshot de un viaje guardado, tal como lo devuelve SQLite. */
+export interface Viaje {
+  id: number | null
+  fecha: string
+  origen: string
+  destino: string
+  vehiculo_id: number | null
+  distancia_km: number
+  precio_combustible_l: number
+  rendimiento_km_l: number
+  horas_conduccion: number
+  tarifa_hora: number
+  porcentaje_ganancia: number
+  recargo_nocturno_pct: number
+  es_nocturno: boolean
+  litros: number
+  costo_combustible: number
+  costo_conduccion: number
+  costos_adicionales_total: number
+  costo_total: number
+  ganancia: number
+  recargo_nocturno: number
+  precio_final: number
+  costos_adicionales: CostoAdicional[]
+  notas: string
+  created_at: string
+}
+
+/** Lo que se envía al guardar: datos del formulario + entrada del cálculo. */
+export interface BorradorViaje {
+  fecha: string
+  origen: string
+  destino: string
+  notas: string
+  vehiculo_id: number | null
+  entrada: EntradaCalculo
+}
+
+/** Filtros del historial. `null` equivale a "sin filtro". */
+export interface FiltroViajes {
+  desde: string | null
+  hasta: string | null
+  texto: string | null
+  limite: number | null
+  desplazamiento: number | null
+}
+
+/** Perfil de vehículo con valores por defecto. */
+export interface Vehiculo {
+  id: number | null
+  nombre: string
+  rendimiento_km_l: number
+  tarifa_hora: number
+  porcentaje_ganancia: number
+  recargo_nocturno_pct: number
+  activo: boolean
+}
+
+/** Defaults globales de la calculadora. */
+export interface Configuracion {
+  moneda: string
+  precio_combustible_l: number
+  porcentaje_ganancia: number
+  recargo_nocturno_pct: number
+}
+
+/** Totales agregados de un conjunto de viajes. */
+export interface Totales {
+  viajes: number
+  distancia_km: number
+  litros: number
+  costo_total: number
+  ganancia: number
+  recargo_nocturno: number
+  facturado: number
+  costo_por_km: number | null
+  precio_por_km: number | null
+  promedio_por_viaje: number | null
+}
+
+/** Totales de un mes; el backend los aplana junto a `periodo`. */
+export interface ResumenMes extends Totales {
+  periodo: string
+}
+
+export interface Reporte {
+  desde: string | null
+  hasta: string | null
+  total: Totales
+  meses: ResumenMes[]
+}
+
+/** Estado de la persistencia, para el panel de diagnóstico. */
+export interface EstadoBd {
+  version_esquema: number
+  ruta: string
+  viajes: number
+  vehiculos_activos: number
+}
+
+/** `true` cuando la página corre dentro de la ventana de Tauri. */
+export function enTauri(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+}
+
+export async function ping(): Promise<Salud> {
+  return invoke<Salud>('ping')
+}
+
+export async function calcularRuta(
+  entrada: EntradaCalculo,
+): Promise<DesgloseCosto> {
+  return invoke<DesgloseCosto>('calcular_ruta', { entrada })
+}
+
+export async function estadoBd(): Promise<EstadoBd> {
+  return invoke<EstadoBd>('estado_bd')
+}
+
+export async function guardarViaje(borrador: BorradorViaje): Promise<number> {
+  return invoke<number>('guardar_viaje', { borrador })
+}
+
+export async function listarViajes(filtro: FiltroViajes): Promise<Viaje[]> {
+  return invoke<Viaje[]>('listar_viajes', { filtro })
+}
+
+export async function contarViajes(filtro: FiltroViajes): Promise<number> {
+  return invoke<number>('contar_viajes', { filtro })
+}
+
+export async function eliminarViaje(id: number): Promise<boolean> {
+  return invoke<boolean>('eliminar_viaje', { id })
+}
+
+export async function listarVehiculos(soloActivos = true): Promise<Vehiculo[]> {
+  return invoke<Vehiculo[]>('listar_vehiculos', { soloActivos })
+}
+
+export async function guardarVehiculo(vehiculo: Vehiculo): Promise<number> {
+  return invoke<number>('guardar_vehiculo', { vehiculo })
+}
+
+export async function desactivarVehiculo(id: number): Promise<void> {
+  return invoke<void>('desactivar_vehiculo', { id })
+}
+
+export async function eliminarVehiculo(id: number): Promise<boolean> {
+  return invoke<boolean>('eliminar_vehiculo', { id })
+}
+
+export async function obtenerConfiguracion(): Promise<Configuracion> {
+  return invoke<Configuracion>('obtener_configuracion')
+}
+
+export async function guardarConfiguracion(config: Configuracion): Promise<void> {
+  return invoke<void>('guardar_configuracion', { config })
+}
+
+export async function reporte(
+  desde: string | null,
+  hasta: string | null,
+): Promise<Reporte> {
+  return invoke<Reporte>('reporte', { desde, hasta })
+}
+
+/** Devuelve cuántos viajes se escribieron en el CSV. */
+export async function exportarCsv(
+  filtro: FiltroViajes,
+  ruta: string,
+): Promise<number> {
+  return invoke<number>('exportar_csv', { filtro, ruta })
+}
+
+/** Devuelve cuántos viajes resume el PDF. */
+export async function exportarPdf(
+  desde: string | null,
+  hasta: string | null,
+  ruta: string,
+): Promise<number> {
+  return invoke<number>('exportar_pdf', { desde, hasta, ruta })
+}

@@ -1,0 +1,56 @@
+name: Release
+
+# Se dispara al publicar un tag, por ejemplo: git tag v0.1.0 && git push --tags
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  publicar:
+    name: Instaladores (${{ matrix.platform }})
+    runs-on: ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ubuntu-24.04, windows-latest, macos-latest]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependencias de Linux
+        if: matrix.platform == 'ubuntu-24.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            librsvg2-dev patchelf libxdo-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Compilar y adjuntar a la release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: 'Rutas App ${{ github.ref_name }}'
+          releaseBody: |
+            Instaladores generados automáticamente.
+
+            - **Windows**: `.msi` / `.exe` (NSIS)
+            - **Linux**: `.deb` / `.AppImage`
+            - **macOS**: `.dmg`
+
+            Los binarios de macOS no están firmados.
+          releaseDraft: true
+          prerelease: false

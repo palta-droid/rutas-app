@@ -1,0 +1,14 @@
+[package]
+name = "ruta-core"
+description = "Lógica pura de cálculo de costos de ruta, sin I/O ni dependencias de GUI"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+rust_decimal = { workspace = true }
+serde = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
