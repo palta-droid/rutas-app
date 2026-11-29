@@ -1,0 +1,15 @@
+# Normalizar finales de línea entre Windows, Linux y macOS.
+# El repositorio guarda LF; los .bat/.cmd de Windows se extraen con CRLF.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Binarios (no tocar)
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary
+*.icns binary
+*.jks binary
+*.keystore binary
