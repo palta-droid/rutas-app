@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { open, save } from '@tauri-apps/plugin-dialog'
+  import { save } from '@tauri-apps/plugin-dialog'
   import { shareFile } from '@choochmeque/tauri-plugin-sharekit-api'
   import CampoNumero from './CampoNumero.svelte'
   import {
@@ -12,15 +12,12 @@
   import { numeroDeTexto, textoDeNumero } from './numeros'
   import {
     definirNombreDispositivo,
-    definirCarpetaSync,
-    elegirCarpetaSync,
     enTauri,
     estadoSincronizacion,
     exportarSync,
     guardarConfiguracion,
     importarSyncTexto,
     obtenerConfiguracion,
-    quitarCarpetaSync,
     sincronizarAhora,
     supabaseLogin,
     supabaseLogout,
@@ -50,6 +47,7 @@
   let editandoSupabase = $state(false)
   let archivoRespaldo = $state<HTMLInputElement | null>(null)
   let syncOcupado = $state(false)
+  let sincronizando = $state(false)
   let syncError = $state('')
   let syncMensaje = $state('')
 
@@ -159,38 +157,10 @@
     await cargarSync()
   })
 
-  async function elegirCarpeta() {
-    if (syncOcupado) return
-    syncOcupado = true
-    syncError = ''
-    syncMensaje = ''
-    try {
-      if (sync?.plataforma === 'android' || sync?.plataforma === 'ios') {
-        // En móvil el diálogo del sistema no elige carpetas: usa SAF.
-        sync = await elegirCarpetaSync()
-      } else {
-        const ruta = await open({
-          directory: true,
-          multiple: false,
-          title: 'Elegir carpeta de sincronización',
-        })
-        if (typeof ruta !== 'string') return
-        sync = await definirCarpetaSync(ruta)
-      }
-      nombreDispositivo = sync.device_name
-      syncMensaje = sync.configurada
-        ? 'Carpeta lista. La sincronización automática queda activada.'
-        : ''
-    } catch (e) {
-      syncError = mensajeDeError(e)
-    } finally {
-      syncOcupado = false
-    }
-  }
-
   async function sincronizar() {
     if (syncOcupado || !sync?.configurada) return
     syncOcupado = true
+    sincronizando = true
     syncError = ''
     syncMensaje = ''
     try {
@@ -209,6 +179,7 @@
       syncError = mensajeDeError(e)
     } finally {
       syncOcupado = false
+      sincronizando = false
     }
   }
 
@@ -345,21 +316,6 @@
     }
   }
 
-  async function quitarCarpeta() {
-    if (syncOcupado) return
-    syncOcupado = true
-    syncError = ''
-    syncMensaje = ''
-    try {
-      sync = await quitarCarpetaSync()
-      syncMensaje = 'Carpeta desactivada.'
-    } catch (e) {
-      syncError = mensajeDeError(e)
-    } finally {
-      syncOcupado = false
-    }
-  }
-
   async function guardarNombre() {
     if (syncOcupado) return
     syncOcupado = true
@@ -475,11 +431,21 @@
   </aside>
 
   <section class="tarjeta sync">
-    <header class="encabezado">
+    <header class="encabezado con-accion">
       <div>
         <h2>Sincronización entre dispositivos</h2>
         <p>Mantén tu historial al día en todos tus equipos.</p>
       </div>
+      {#if sync?.configurada}
+        <button
+          class="secundario"
+          type="button"
+          onclick={sincronizar}
+          disabled={!hayBackend || syncOcupado}
+        >
+          {sincronizando ? 'Sincronizando…' : 'Sincronizar ahora'}
+        </button>
+      {/if}
     </header>
 
     {#if sync}
@@ -640,49 +606,6 @@
       {/if}
     </div>
 
-      <details class="avanzado">
-        <summary>Carpeta compartida (avanzado)</summary>
-        <p class="ayuda">
-          Para usuarios avanzados: elige una carpeta que ya sincronices entre tus
-          equipos. En Android, el sistema pedirá permiso para acceder a ella.
-        </p>
-        <div class="acciones">
-          <button
-            class="secundario"
-            type="button"
-            onclick={elegirCarpeta}
-            disabled={!hayBackend || syncOcupado}
-          >
-            {sync?.modo === 'carpeta' || sync?.modo === 'saf'
-              ? 'Cambiar carpeta'
-              : 'Elegir carpeta'}
-          </button>
-          {#if sync?.modo === 'carpeta' || sync?.modo === 'saf'}
-            <button
-              class="peligro"
-              type="button"
-              onclick={quitarCarpeta}
-              disabled={syncOcupado}
-            >
-              Quitar carpeta
-            </button>
-          {/if}
-        </div>
-      </details>
-
-    {#if sync?.configurada}
-      <div class="acciones">
-        <button
-          class="secundario"
-          type="button"
-          onclick={sincronizar}
-          disabled={!hayBackend || syncOcupado}
-        >
-          {syncOcupado ? 'Sincronizando…' : 'Sincronizar ahora'}
-        </button>
-      </div>
-    {/if}
-
     <div class="bloque">
       <h3>Copia de seguridad</h3>
       <p class="ayuda">
@@ -754,7 +677,15 @@
   }
 
   .encabezado {
-    margin-bottom: 1.1rem;
+    margin-bottom: 1.35rem;
+  }
+
+  .encabezado.con-accion {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
   }
 
   .encabezado h2 {
@@ -762,7 +693,7 @@
   }
 
   .encabezado p {
-    margin-top: 0.2rem;
+    margin-top: 0.35rem;
     font-size: 0.86rem;
     color: var(--texto-suave);
   }
@@ -888,7 +819,7 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
     gap: 0.7rem;
-    margin-bottom: 1.1rem;
+    margin-bottom: 1.3rem;
   }
 
   .sync-estado > div {
@@ -919,9 +850,9 @@
   .sync-nombre {
     display: flex;
     flex-direction: column;
-    gap: 0.3rem;
+    gap: 0.35rem;
     max-width: 520px;
-    margin-bottom: 1rem;
+    margin-bottom: 1.2rem;
   }
 
   .sync-nombre label {
@@ -973,8 +904,8 @@
   .acciones {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem;
-    margin-bottom: 0.9rem;
+    gap: 0.6rem;
+    margin: 0.5rem 0 1.1rem;
   }
 
   .secundario,
@@ -1019,13 +950,17 @@
   .bloque,
   .avanzado {
     border-top: 1px solid var(--borde);
-    padding-top: 1rem;
-    margin-top: 0.6rem;
+    padding-top: 1.2rem;
+    margin-top: 1rem;
   }
 
   .bloque h3 {
     font-size: 0.86rem;
-    margin: 0 0 0.35rem;
+    margin: 0 0 0.7rem;
+  }
+
+  .bloque > .ayuda {
+    margin-bottom: 0.9rem;
   }
 
   .avanzado summary {
