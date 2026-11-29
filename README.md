@@ -319,3 +319,23 @@ sumando líneas ya redondeadas, así el desglose siempre cuadra con el total.
 | 6. Vehículos y configuración | ✅ |
 | 7. Reportes y export CSV/PDF | ✅ |
 | 8. Pulido e instalador | ✅ |
+
+Estado móvil:
+
+| Plataforma / etapa | Estado |
+|---|---|
+| Android (base, UI adaptativa, compartir, integración nativa, firma y CI) | ✅ |
+| iOS (fase 7 de [`PLAN-MOVIL.md`](PLAN-MOVIL.md)) | ⏳ **pendiente** |
+| Publicación en Play Console (internal testing) | ⏳ pendiente |
+
+## Pendientes
+
+- [ ] **iOS (fase 7)** — requiere **macOS con Xcode y CocoaPods**; no se puede
+      compilar desde Windows/Linux. Falta: `tauri ios init`, hoja de compartir en
+      iOS, safe areas/barra de estado, firma, TestFlight y App Store.
+- [ ] Validar el APK en un **dispositivo físico** (hasta ahora probado en emulador).
+- [ ] Ejecutar el workflow **Android** en GitHub Actions con el proyecto ya
+      versionado y probar el APK que genera.
+- [ ] Configurar los secretos de firma y subir el primer AAB a **Play Console**
+      (internal testing).
+- [ ] Subir la versión a **0.2.0** y publicar el tag de release.

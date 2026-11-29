@@ -1,6 +1,6 @@
 # Plan — Versiones móviles (Android / iOS) de Rutas App
 
-> Estado: fases 1, 2, 4, 5 y 6 implementadas (falta validar en dispositivo físico, probar el runner Android y la cuenta de Play Console). Complementa a [`PLAN.md`](PLAN.md).
+> Estado: fases 1, 2, 4, 5 y 6 implementadas. **Pendientes: iOS (fase 7), QA/publicación (fase 8), validar en dispositivo físico, probar el runner Android y la cuenta de Play Console.** Complementa a [`PLAN.md`](PLAN.md).
 
 ## 1. Alcance
 
@@ -51,8 +51,8 @@ notificaciones push y pagos dentro de la app.
 | **4. Exportar y compartir** ✅ | `ruta: None` escribe en `app_cache_dir`; ShareKit `shareFile` en Android/iOS; escritorio conserva el diálogo | Flujo verificado con mock (file:// + mime); falta probarlo en un teléfono | M |
 | **5. Integración móvil** ✅ | Botón atrás con navegación interna, refresco al reanudar, rotación hasta 900 px, safe areas, permiso de salida | Verificado en navegador (390×844, 844×390, 768×1024); barra de estado/splash quedan como ajuste nativo | M |
 | **6. Android firmado + CI** ✅ | `scripts/configurar-firma-android.mjs`, `keystore.properties.example`, workflow Android (manual y tag), versionCode por run | Firma y workflow listos; falta probar el runner y subir el AAB a Play Console | M |
-| **7. iOS** | Proyecto iOS, build en Mac/CI, share, firma, TestFlight | Build instalable vía TestFlight | M/L |
-| **8. QA y publicación** | Matriz de dispositivos, pruebas offline, documentación, release | Versión publicada y desktop intacto | M |
+| **7. iOS** ⏳ **pendiente** | Proyecto iOS, build en Mac/CI, share, firma, TestFlight | Build instalable vía TestFlight | M/L |
+| **8. QA y publicación** ⏳ | Matriz de dispositivos, pruebas offline, documentación, release | Versión publicada y desktop intacto | M |
 
 **Hitos:**
 
@@ -143,3 +143,15 @@ Para dispositivo físico en desarrollo, `TAURI_DEV_HOST` debe apuntar a la IP LA
 3. Exportar/compartir (fase 4).
 4. Firma y Play internal (fase 6).
 5. iOS (fase 7) cuando haya Mac o CI macOS.
+
+## 10. Pendientes inmediatos
+
+- [ ] **iOS (fase 7)** — bloqueado por hardware: requiere macOS + Xcode +
+      CocoaPods (o un runner macOS en CI). Incluye `tauri ios init`, hoja de
+      compartir, safe areas/barra de estado, firma, TestFlight y App Store.
+- [ ] Validar el APK en un teléfono físico (probado en emulador).
+- [ ] Correr el workflow **Android** en GitHub Actions y verificar el APK/AAB
+      generado con el proyecto `gen/android` ya versionado.
+- [ ] Crear los secretos `ANDROID_KEY_BASE64`, `ANDROID_KEY_ALIAS` y
+      `ANDROID_KEY_PASSWORD`; subir el AAB a Play Console (internal testing).
+- [ ] Subir la versión a 0.2.0 y publicar el tag de release.
