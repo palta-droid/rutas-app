@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte'
   import CampoNumero from './CampoNumero.svelte'
+  import ConfiguracionInicial from './ConfiguracionInicial.svelte'
   import Desglose from './Desglose.svelte'
   import {
     calcularRuta,
@@ -123,6 +124,12 @@
   onMount(() => {
     void cargarDefaults()
   })
+
+  // Sin precio de combustible no hay forma de calcular: la calculadora se
+  // reemplaza por la misma configuración inicial que muestra el Inicio.
+  const faltaPrecio = $derived(
+    hayBackend && config !== null && config.precio_combustible_l <= 0,
+  )
 
   const entrada = $derived<EntradaCalculo>({
     distancia_km: numeroDeTexto(distancia),
@@ -253,255 +260,259 @@
   })
 </script>
 
-<div class="calculadora">
-  <section class="tarjeta" oninput={() => (interactuado = true)}>
-    <header class="encabezado">
-      <div>
-        <h2>Datos de la ruta</h2>
-        <p>El desglose se recalcula al escribir.</p>
-      </div>
-      <button class="secundario" type="button" onclick={vaciar}>Vaciar</button>
-    </header>
-
-    {#if !hayBackend}
-      <div class="aviso" role="status">
-        <strong>Vista previa sin backend.</strong>
-        Esta página corre en el navegador y los cálculos viven en Rust. Para usarla,
-        abre la app con <code>npm run desktop:dev</code>.
-      </div>
-    {/if}
-
-    <div class="selector-vehiculo">
-      <label for="vehiculo">Vehículo</label>
-      <select
-        id="vehiculo"
-        bind:value={vehiculoId}
-        onchange={() => {
-          interactuado = true
-          cambiarVehiculo()
-        }}
-      >
-        <option value={null}>Sin vehículo (valores manuales)</option>
-        {#each vehiculos as vehiculo (vehiculo.id)}
-          <option value={vehiculo.id}>
-            {vehiculo.nombre} · {numero(vehiculo.rendimiento_km_l, 1)} km/L
-          </option>
-        {/each}
-      </select>
-      {#if vehiculos.length === 0}
-        <p class="ayuda">Sin vehículos activos. Créalos en la sección Vehículos.</p>
-      {:else}
-        <p class="ayuda">Al elegirlo se cargan rendimiento, tarifa y porcentajes.</p>
-      {/if}
-    </div>
-
-    <div class="grilla">
-      <CampoNumero
-        id="distancia"
-        etiqueta="Distancia"
-        sufijo="km"
-        bind:valor={distancia}
-        error={errorVisible('distancia_km')}
-      />
-      <CampoNumero
-        id="precio"
-        etiqueta="Precio del combustible"
-        sufijo="$/L"
-        bind:valor={precioCombustible}
-        error={errorVisible('precio_combustible_l')}
-      />
-      <CampoNumero
-        id="rendimiento"
-        etiqueta="Rendimiento"
-        sufijo="km/L"
-        bind:valor={rendimiento}
-        ayuda="Debe ser mayor que 0"
-        error={errorVisible('rendimiento_km_l')}
-      />
-      <CampoNumero
-        id="horas"
-        etiqueta="Horas de conducción"
-        sufijo="h"
-        bind:valor={horas}
-        error={errorVisible('horas_conduccion')}
-      />
-      <CampoNumero
-        id="tarifa"
-        etiqueta="Tarifa por hora"
-        sufijo="$/h"
-        bind:valor={tarifa}
-        error={errorVisible('tarifa_hora')}
-      />
-      <CampoNumero
-        id="ganancia"
-        etiqueta="Ganancia"
-        sufijo="%"
-        bind:valor={ganancia}
-        ayuda="Sobre el costo total"
-        error={errorVisible('porcentaje_ganancia')}
-      />
-    </div>
-
-    <div class="nocturno">
-      <div class="campo-nocturno">
-        <span class="etiqueta-campo">Nocturno</span>
-        <label class="interruptor">
-          <input type="checkbox" bind:checked={nocturno} />
-          <span>Viaje nocturno</span>
-        </label>
-      </div>
-      <CampoNumero
-        id="recargo"
-        etiqueta="Recargo nocturno"
-        sufijo="%"
-        bind:valor={recargo}
-        ayuda="Sobre el precio con ganancia"
-        error={errorVisible('recargo_nocturno_pct')}
-      />
-    </div>
-
-    <div class="adicionales">
-      <div class="fila-titulo">
-        <h3>Costos adicionales</h3>
-        <button class="secundario" type="button" onclick={agregarAdicional}>
-          + Agregar
-        </button>
-      </div>
-
-      {#if adicionales.length === 0}
-        <p class="vacio">Sin costos extra (peajes, estacionamiento, viáticos…).</p>
-      {/if}
-
-      {#each adicionales as fila, indice (fila.id)}
-        <div class="fila-adicional">
-          <div class="campo-concepto">
-            <label for={`concepto-${fila.id}`}>Concepto</label>
-            <input
-              id={`concepto-${fila.id}`}
-              type="text"
-              placeholder="Peaje, estacionamiento…"
-              bind:value={fila.concepto}
-              aria-invalid={!!errorVisible(`costos_adicionales[${indice}].concepto`)}
-            />
-            {#if errorVisible(`costos_adicionales[${indice}].concepto`)}
-              <p class="error">{errorVisible(`costos_adicionales[${indice}].concepto`)}</p>
-            {/if}
-          </div>
-          <CampoNumero
-            id={`monto-${fila.id}`}
-            etiqueta="Monto"
-            sufijo="$"
-            bind:valor={fila.monto}
-            error={errorVisible(`costos_adicionales[${indice}].monto`)}
-          />
-          <button
-            class="quitar"
-            type="button"
-            aria-label="Quitar costo adicional"
-            title="Quitar"
-            onclick={() => quitarAdicional(fila.id)}
-          >
-            ×
-          </button>
+{#if faltaPrecio}
+  <ConfiguracionInicial alGuardar={() => cargarDefaults()} />
+{:else}
+  <div class="calculadora">
+    <section class="tarjeta" oninput={() => (interactuado = true)}>
+      <header class="encabezado">
+        <div>
+          <h2>Datos de la ruta</h2>
+          <p>El desglose se recalcula al escribir.</p>
         </div>
-      {/each}
-    </div>
-  </section>
+        <button class="secundario" type="button" onclick={vaciar}>Vaciar</button>
+      </header>
 
-  <aside class="resultado">
-    <div class="tarjeta resultado-caja">
       {#if !hayBackend}
-        <p class="resultado-titulo">Precio final</p>
-        <p class="precio apagado">—</p>
-        <p class="nota">
-          El cálculo se ejecuta en el backend Rust de la app de escritorio.
-        </p>
-      {:else if fallo}
-        <p class="resultado-titulo">Error</p>
-        <p class="precio chico mal">No se pudo calcular</p>
-        <p class="nota">{fallo}</p>
-      {:else if desglose}
-        <p class="resultado-titulo">Precio final</p>
-        <p class="precio">{pesos(desglose.precio_final)}</p>
-        <p class="por-km">
-          {pesos(desglose.precio_final_por_km)} por km · {pesos(desglose.costo_total)} de costo
-        </p>
-        <Desglose {desglose} />
-      {:else if errores.length > 0 && interactuado}
-        <p class="resultado-titulo">Faltan datos</p>
-        <p class="precio chico">Revisa {errores.length}
-          {errores.length === 1 ? 'campo' : 'campos'}</p>
-        <p class="nota">Los errores están marcados en el formulario.</p>
-      {:else if errores.length > 0}
-        <p class="resultado-titulo">Precio final</p>
-        <p class="precio apagado">—</p>
-        <p class="nota">Completa los datos para ver el desglose.</p>
-      {:else}
-        <p class="resultado-titulo">Precio final</p>
-        <p class="precio apagado">Calculando…</p>
+        <div class="aviso" role="status">
+          <strong>Vista previa sin backend.</strong>
+          Esta página corre en el navegador y los cálculos viven en Rust. Para usarla,
+          abre la app con <code>npm run desktop:dev</code>.
+        </div>
       {/if}
-    </div>
 
-    <div class="tarjeta guardar">
-      <h3>Guardar en el historial</h3>
-
-      <div class="campo-simple">
-        <label for="fecha">Fecha</label>
-        <input
-          id="fecha"
-          type="date"
-          bind:value={fecha}
-          aria-invalid={!!errorGuardadoDe('fecha')}
-        />
-        {#if errorGuardadoDe('fecha')}
-          <p class="error">{errorGuardadoDe('fecha')}</p>
+      <div class="selector-vehiculo">
+        <label for="vehiculo">Vehículo</label>
+        <select
+          id="vehiculo"
+          bind:value={vehiculoId}
+          onchange={() => {
+            interactuado = true
+            cambiarVehiculo()
+          }}
+        >
+          <option value={null}>Sin vehículo (valores manuales)</option>
+          {#each vehiculos as vehiculo (vehiculo.id)}
+            <option value={vehiculo.id}>
+              {vehiculo.nombre} · {numero(vehiculo.rendimiento_km_l, 1)} km/L
+            </option>
+          {/each}
+        </select>
+        {#if vehiculos.length === 0}
+          <p class="ayuda">Sin vehículos activos. Créalos en la sección Vehículos.</p>
+        {:else}
+          <p class="ayuda">Al elegirlo se cargan rendimiento, tarifa y porcentajes.</p>
         {/if}
       </div>
 
-      <div class="grilla-dos">
-        <div class="campo-simple">
-          <label for="origen">Origen</label>
-          <input
-            id="origen"
-            type="text"
-            placeholder="Santiago"
-            bind:value={origen}
-            aria-invalid={!!errorGuardadoDe('origen')}
-          />
-        </div>
-        <div class="campo-simple">
-          <label for="destino">Destino</label>
-          <input
-            id="destino"
-            type="text"
-            placeholder="Valparaíso"
-            bind:value={destino}
-            aria-invalid={!!errorGuardadoDe('origen')}
-          />
-        </div>
+      <div class="grilla">
+        <CampoNumero
+          id="distancia"
+          etiqueta="Distancia"
+          sufijo="km"
+          bind:valor={distancia}
+          error={errorVisible('distancia_km')}
+        />
+        <CampoNumero
+          id="precio"
+          etiqueta="Precio del combustible"
+          sufijo="$/L"
+          bind:valor={precioCombustible}
+          error={errorVisible('precio_combustible_l')}
+        />
+        <CampoNumero
+          id="rendimiento"
+          etiqueta="Rendimiento"
+          sufijo="km/L"
+          bind:valor={rendimiento}
+          ayuda="Debe ser mayor que 0"
+          error={errorVisible('rendimiento_km_l')}
+        />
+        <CampoNumero
+          id="horas"
+          etiqueta="Horas de conducción"
+          sufijo="h"
+          bind:valor={horas}
+          error={errorVisible('horas_conduccion')}
+        />
+        <CampoNumero
+          id="tarifa"
+          etiqueta="Tarifa por hora"
+          sufijo="$/h"
+          bind:valor={tarifa}
+          error={errorVisible('tarifa_hora')}
+        />
+        <CampoNumero
+          id="ganancia"
+          etiqueta="Ganancia"
+          sufijo="%"
+          bind:valor={ganancia}
+          ayuda="Sobre el costo total"
+          error={errorVisible('porcentaje_ganancia')}
+        />
       </div>
-      {#if errorGuardadoDe('origen')}
-        <p class="error">{errorGuardadoDe('origen')}</p>
-      {/if}
 
-      <div class="campo-simple">
-        <label for="notas">Notas</label>
-        <textarea id="notas" rows="2" placeholder="Opcional" bind:value={notas}></textarea>
+      <div class="nocturno">
+        <div class="campo-nocturno">
+          <span class="etiqueta-campo">Nocturno</span>
+          <label class="interruptor">
+            <input type="checkbox" bind:checked={nocturno} />
+            <span>Viaje nocturno</span>
+          </label>
+        </div>
+        <CampoNumero
+          id="recargo"
+          etiqueta="Recargo nocturno"
+          sufijo="%"
+          bind:valor={recargo}
+          ayuda="Sobre el precio con ganancia"
+          error={errorVisible('recargo_nocturno_pct')}
+        />
       </div>
 
-      {#if errorGuardadoGeneral}
-        <p class="error" role="alert">{errorGuardadoGeneral}</p>
-      {/if}
+      <div class="adicionales">
+        <div class="fila-titulo">
+          <h3>Costos adicionales</h3>
+          <button class="secundario" type="button" onclick={agregarAdicional}>
+            + Agregar
+          </button>
+        </div>
 
-      <button class="primario" type="button" onclick={guardar} disabled={!desglose || guardando}>
-        {guardando ? 'Guardando…' : 'Guardar viaje'}
-      </button>
-      {#if !hayBackend}
-        <p class="nota">Necesita la app de escritorio para escribir en SQLite.</p>
-      {/if}
-    </div>
-  </aside>
-</div>
+        {#if adicionales.length === 0}
+          <p class="vacio">Sin costos extra (peajes, estacionamiento, viáticos…).</p>
+        {/if}
+
+        {#each adicionales as fila, indice (fila.id)}
+          <div class="fila-adicional">
+            <div class="campo-concepto">
+              <label for={`concepto-${fila.id}`}>Concepto</label>
+              <input
+                id={`concepto-${fila.id}`}
+                type="text"
+                placeholder="Peaje, estacionamiento…"
+                bind:value={fila.concepto}
+                aria-invalid={!!errorVisible(`costos_adicionales[${indice}].concepto`)}
+              />
+              {#if errorVisible(`costos_adicionales[${indice}].concepto`)}
+                <p class="error">{errorVisible(`costos_adicionales[${indice}].concepto`)}</p>
+              {/if}
+            </div>
+            <CampoNumero
+              id={`monto-${fila.id}`}
+              etiqueta="Monto"
+              sufijo="$"
+              bind:valor={fila.monto}
+              error={errorVisible(`costos_adicionales[${indice}].monto`)}
+            />
+            <button
+              class="quitar"
+              type="button"
+              aria-label="Quitar costo adicional"
+              title="Quitar"
+              onclick={() => quitarAdicional(fila.id)}
+            >
+              ×
+            </button>
+          </div>
+        {/each}
+      </div>
+    </section>
+
+    <aside class="resultado">
+      <div class="tarjeta resultado-caja">
+        {#if !hayBackend}
+          <p class="resultado-titulo">Precio final</p>
+          <p class="precio apagado">—</p>
+          <p class="nota">
+            El cálculo se ejecuta en el backend Rust de la app de escritorio.
+          </p>
+        {:else if fallo}
+          <p class="resultado-titulo">Error</p>
+          <p class="precio chico mal">No se pudo calcular</p>
+          <p class="nota">{fallo}</p>
+        {:else if desglose}
+          <p class="resultado-titulo">Precio final</p>
+          <p class="precio">{pesos(desglose.precio_final)}</p>
+          <p class="por-km">
+            {pesos(desglose.precio_final_por_km)} por km · {pesos(desglose.costo_total)} de costo
+          </p>
+          <Desglose {desglose} />
+        {:else if errores.length > 0 && interactuado}
+          <p class="resultado-titulo">Faltan datos</p>
+          <p class="precio chico">Revisa {errores.length}
+            {errores.length === 1 ? 'campo' : 'campos'}</p>
+          <p class="nota">Los errores están marcados en el formulario.</p>
+        {:else if errores.length > 0}
+          <p class="resultado-titulo">Precio final</p>
+          <p class="precio apagado">—</p>
+          <p class="nota">Completa los datos para ver el desglose.</p>
+        {:else}
+          <p class="resultado-titulo">Precio final</p>
+          <p class="precio apagado">Calculando…</p>
+        {/if}
+      </div>
+
+      <div class="tarjeta guardar">
+        <h3>Guardar en el historial</h3>
+
+        <div class="campo-simple">
+          <label for="fecha">Fecha</label>
+          <input
+            id="fecha"
+            type="date"
+            bind:value={fecha}
+            aria-invalid={!!errorGuardadoDe('fecha')}
+          />
+          {#if errorGuardadoDe('fecha')}
+            <p class="error">{errorGuardadoDe('fecha')}</p>
+          {/if}
+        </div>
+
+        <div class="grilla-dos">
+          <div class="campo-simple">
+            <label for="origen">Origen</label>
+            <input
+              id="origen"
+              type="text"
+              placeholder="Santiago"
+              bind:value={origen}
+              aria-invalid={!!errorGuardadoDe('origen')}
+            />
+          </div>
+          <div class="campo-simple">
+            <label for="destino">Destino</label>
+            <input
+              id="destino"
+              type="text"
+              placeholder="Valparaíso"
+              bind:value={destino}
+              aria-invalid={!!errorGuardadoDe('origen')}
+            />
+          </div>
+        </div>
+        {#if errorGuardadoDe('origen')}
+          <p class="error">{errorGuardadoDe('origen')}</p>
+        {/if}
+
+        <div class="campo-simple">
+          <label for="notas">Notas</label>
+          <textarea id="notas" rows="2" placeholder="Opcional" bind:value={notas}></textarea>
+        </div>
+
+        {#if errorGuardadoGeneral}
+          <p class="error" role="alert">{errorGuardadoGeneral}</p>
+        {/if}
+
+        <button class="primario" type="button" onclick={guardar} disabled={!desglose || guardando}>
+          {guardando ? 'Guardando…' : 'Guardar viaje'}
+        </button>
+        {#if !hayBackend}
+          <p class="nota">Necesita la app de escritorio para escribir en SQLite.</p>
+        {/if}
+      </div>
+    </aside>
+  </div>
+{/if}
 
 {#if toast}
   <div class="toast" role="status" aria-live="polite">{toast}</div>

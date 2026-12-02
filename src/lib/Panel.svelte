@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { listen, type UnlistenFn } from '@tauri-apps/api/event'
+  import ConfiguracionInicial from './ConfiguracionInicial.svelte'
   import { pesos, numero } from './formato'
   import {
     enTauri,
@@ -129,153 +130,147 @@
 {/if}
 
 {#if faltaPrecio}
-  <div class="aviso-precio" role="alert">
-    <div>
-      <strong>Define el precio del combustible.</strong>
-      <p>Sin este valor no se puede calcular el costo de tus rutas. Configúralo para empezar.</p>
-    </div>
-    <button type="button" onclick={() => navegar('configuracion')}>Configurar</button>
+  <ConfiguracionInicial alGuardar={() => cargar()} />
+{:else}
+  <div class="panel">
+    <section class="acciones" aria-label="Accesos rápidos">
+      <button class="accion principal" type="button" onclick={() => navegar('calculadora')}>
+        <span class="accion-icono">＋</span>
+        <span class="accion-texto">
+          <strong>Nueva ruta</strong>
+          <small>Calcular y guardar un viaje</small>
+        </span>
+      </button>
+
+      <button class="accion" type="button" onclick={() => navegar('historial')}>
+        <span class="accion-icono">▥</span>
+        <span class="accion-texto">
+          <strong>Historial</strong>
+          <small>Revisar viajes guardados</small>
+        </span>
+      </button>
+
+      <button class="accion" type="button" onclick={() => navegar('reportes')}>
+        <span class="accion-icono">◔</span>
+        <span class="accion-texto">
+          <strong>Reportes</strong>
+          <small>Totales del período y exportar</small>
+        </span>
+      </button>
+
+      <button class="accion" type="button" onclick={() => navegar('vehiculos')}>
+        <span class="accion-icono">▦</span>
+        <span class="accion-texto">
+          <strong>Vehículos</strong>
+          <small>Perfiles y rendimiento</small>
+        </span>
+      </button>
+
+      <button class="accion" type="button" onclick={() => navegar('configuracion')}>
+        <span class="accion-icono">⚙</span>
+        <span class="accion-texto">
+          <strong>Configuración</strong>
+          <small>Precios y porcentajes por defecto</small>
+        </span>
+      </button>
+    </section>
+
+    {#if error}
+      <p class="error" role="alert">{error}</p>
+    {/if}
+
+    <section class="bloque">
+      <header class="bloque-cabecera">
+        <h2>Este mes</h2>
+        <span class="periodo">{etiquetaMes}</span>
+      </header>
+
+      <div class="metricas">
+        <div class="metrica destacada">
+          <span class="etiqueta">Facturado</span>
+          <strong>{cargando ? '—' : pesos(mes?.total.facturado)}</strong>
+        </div>
+        <div class="metrica">
+          <span class="etiqueta">Ganancia</span>
+          <strong>{cargando ? '—' : pesos(mes?.total.ganancia)}</strong>
+        </div>
+        <div class="metrica">
+          <span class="etiqueta">Viajes</span>
+          <strong>{cargando ? '—' : (mes?.total.viajes ?? 0)}</strong>
+        </div>
+        <div class="metrica">
+          <span class="etiqueta">Kilómetros</span>
+          <strong>
+            {cargando ? '—' : `${numero(mes?.total.distancia_km ?? 0, 1)} km`}
+          </strong>
+        </div>
+      </div>
+    </section>
+
+    <section class="bloque">
+      <header class="bloque-cabecera">
+        <h2>Histórico</h2>
+        <span class="periodo">Todo el tiempo</span>
+      </header>
+
+      <div class="metricas">
+        <div class="metrica">
+          <span class="etiqueta">Facturado total</span>
+          <strong>{cargando ? '—' : pesos(historico?.total.facturado)}</strong>
+        </div>
+        <div class="metrica">
+          <span class="etiqueta">Ganancia total</span>
+          <strong>{cargando ? '—' : pesos(historico?.total.ganancia)}</strong>
+        </div>
+        <div class="metrica">
+          <span class="etiqueta">Viajes</span>
+          <strong>{cargando ? '—' : (historico?.total.viajes ?? 0)}</strong>
+        </div>
+        <div class="metrica">
+          <span class="etiqueta">Vehículos activos</span>
+          <strong>{cargando ? '—' : (plataforma?.vehiculos_activos ?? 0)}</strong>
+        </div>
+      </div>
+    </section>
+
+    <section class="bloque">
+      <header class="bloque-cabecera">
+        <h2>Últimos viajes</h2>
+        <button class="enlace" type="button" onclick={() => navegar('historial')}>
+          Ver todos →
+        </button>
+      </header>
+
+      {#if cargando}
+        <p class="vacio">Cargando…</p>
+      {:else if recientes.length === 0}
+        <div class="vacio cta">
+          {#if sinViajes}
+            <p><strong>Aún no hay viajes.</strong> Calcula tu primera ruta y guárdala.</p>
+            <button class="primario" type="button" onclick={() => navegar('calculadora')}>
+              Crear la primera ruta
+            </button>
+          {:else}
+            <p>No se pudieron cargar los últimos viajes.</p>
+          {/if}
+        </div>
+      {:else}
+        <ul class="recientes">
+          {#each recientes as viaje (viaje.id)}
+            <li>
+              <span class="fecha">{viaje.fecha}</span>
+              <span class="trayecto">
+                {viaje.origen || '—'} <span class="flecha">→</span> {viaje.destino || '—'}
+              </span>
+              <span class="km">{numero(viaje.distancia_km, 0)} km</span>
+              <span class="monto">{pesos(viaje.precio_final)}</span>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </section>
   </div>
 {/if}
-
-<div class="panel">
-  <section class="acciones" aria-label="Accesos rápidos">
-    <button class="accion principal" type="button" onclick={() => navegar('calculadora')}>
-      <span class="accion-icono">＋</span>
-      <span class="accion-texto">
-        <strong>Nueva ruta</strong>
-        <small>Calcular y guardar un viaje</small>
-      </span>
-    </button>
-
-    <button class="accion" type="button" onclick={() => navegar('historial')}>
-      <span class="accion-icono">▥</span>
-      <span class="accion-texto">
-        <strong>Historial</strong>
-        <small>Revisar viajes guardados</small>
-      </span>
-    </button>
-
-    <button class="accion" type="button" onclick={() => navegar('reportes')}>
-      <span class="accion-icono">◔</span>
-      <span class="accion-texto">
-        <strong>Reportes</strong>
-        <small>Totales del período y exportar</small>
-      </span>
-    </button>
-
-    <button class="accion" type="button" onclick={() => navegar('vehiculos')}>
-      <span class="accion-icono">▦</span>
-      <span class="accion-texto">
-        <strong>Vehículos</strong>
-        <small>Perfiles y rendimiento</small>
-      </span>
-    </button>
-
-    <button class="accion" type="button" onclick={() => navegar('configuracion')}>
-      <span class="accion-icono">⚙</span>
-      <span class="accion-texto">
-        <strong>Configuración</strong>
-        <small>Precios y porcentajes por defecto</small>
-      </span>
-    </button>
-  </section>
-
-  {#if error}
-    <p class="error" role="alert">{error}</p>
-  {/if}
-
-  <section class="bloque">
-    <header class="bloque-cabecera">
-      <h2>Este mes</h2>
-      <span class="periodo">{etiquetaMes}</span>
-    </header>
-
-    <div class="metricas">
-      <div class="metrica destacada">
-        <span class="etiqueta">Facturado</span>
-        <strong>{cargando ? '—' : pesos(mes?.total.facturado)}</strong>
-      </div>
-      <div class="metrica">
-        <span class="etiqueta">Ganancia</span>
-        <strong>{cargando ? '—' : pesos(mes?.total.ganancia)}</strong>
-      </div>
-      <div class="metrica">
-        <span class="etiqueta">Viajes</span>
-        <strong>{cargando ? '—' : (mes?.total.viajes ?? 0)}</strong>
-      </div>
-      <div class="metrica">
-        <span class="etiqueta">Kilómetros</span>
-        <strong>
-          {cargando ? '—' : `${numero(mes?.total.distancia_km ?? 0, 1)} km`}
-        </strong>
-      </div>
-    </div>
-  </section>
-
-  <section class="bloque">
-    <header class="bloque-cabecera">
-      <h2>Histórico</h2>
-      <span class="periodo">Todo el tiempo</span>
-    </header>
-
-    <div class="metricas">
-      <div class="metrica">
-        <span class="etiqueta">Facturado total</span>
-        <strong>{cargando ? '—' : pesos(historico?.total.facturado)}</strong>
-      </div>
-      <div class="metrica">
-        <span class="etiqueta">Ganancia total</span>
-        <strong>{cargando ? '—' : pesos(historico?.total.ganancia)}</strong>
-      </div>
-      <div class="metrica">
-        <span class="etiqueta">Viajes</span>
-        <strong>{cargando ? '—' : (historico?.total.viajes ?? 0)}</strong>
-      </div>
-      <div class="metrica">
-        <span class="etiqueta">Vehículos activos</span>
-        <strong>{cargando ? '—' : (plataforma?.vehiculos_activos ?? 0)}</strong>
-      </div>
-    </div>
-  </section>
-
-  <section class="bloque">
-    <header class="bloque-cabecera">
-      <h2>Últimos viajes</h2>
-      <button class="enlace" type="button" onclick={() => navegar('historial')}>
-        Ver todos →
-      </button>
-    </header>
-
-    {#if cargando}
-      <p class="vacio">Cargando…</p>
-    {:else if recientes.length === 0}
-      <div class="vacio cta">
-        {#if sinViajes}
-          <p><strong>Aún no hay viajes.</strong> Calcula tu primera ruta y guárdala.</p>
-          <button class="primario" type="button" onclick={() => navegar('calculadora')}>
-            Crear la primera ruta
-          </button>
-        {:else}
-          <p>No se pudieron cargar los últimos viajes.</p>
-        {/if}
-      </div>
-    {:else}
-      <ul class="recientes">
-        {#each recientes as viaje (viaje.id)}
-          <li>
-            <span class="fecha">{viaje.fecha}</span>
-            <span class="trayecto">
-              {viaje.origen || '—'} <span class="flecha">→</span> {viaje.destino || '—'}
-            </span>
-            <span class="km">{numero(viaje.distancia_km, 0)} km</span>
-            <span class="monto">{pesos(viaje.precio_final)}</span>
-          </li>
-        {/each}
-      </ul>
-    {/if}
-  </section>
-</div>
 
 <style>
   .panel {
@@ -292,58 +287,6 @@
     font-size: 0.86rem;
     margin-bottom: 1.1rem;
     line-height: 1.45;
-  }
-
-  .aviso-precio {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    background: #fff8eb;
-    border: 1px solid #f5d9a8;
-    color: #7a4b06;
-    border-radius: 8px;
-    padding: 0.9rem 1rem;
-    margin-bottom: 1.1rem;
-    line-height: 1.45;
-  }
-
-  .aviso-precio strong {
-    font-size: 0.92rem;
-  }
-
-  .aviso-precio p {
-    margin: 0.15rem 0 0;
-    font-size: 0.84rem;
-    color: #8a5a12;
-  }
-
-  .aviso-precio button {
-    border: 0;
-    border-radius: 8px;
-    padding: 0.55rem 0.9rem;
-    background: #7a4b06;
-    color: #fff;
-    font-weight: 650;
-    font-size: 0.88rem;
-    cursor: pointer;
-    white-space: nowrap;
-    flex: 0 0 auto;
-  }
-
-  .aviso-precio button:hover {
-    background: #5f3a05;
-  }
-
-  @media (max-width: 560px) {
-    .aviso-precio {
-      flex-direction: column;
-      align-items: stretch;
-    }
-
-    .aviso-precio button {
-      align-self: flex-start;
-    }
   }
 
   .error {
