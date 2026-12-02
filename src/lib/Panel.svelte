@@ -6,6 +6,7 @@
     enTauri,
     estadoBd as obtenerEstadoBd,
     listarViajes,
+    obtenerConfiguracion,
     reporte as obtenerReporte,
     type ErrorValidacion,
     type EstadoBd,
@@ -26,6 +27,8 @@
   let recientes = $state<Viaje[]>([])
   let cargando = $state(true)
   let error = $state('')
+  // Precio del combustible por defecto; `null` = todavía no cargado.
+  let precioCombustible = $state<number | null>(null)
 
   function dosDigitos(valor: number): string {
     return String(valor).padStart(2, '0')
@@ -61,22 +64,25 @@
 
     if (!silencioso) cargando = true
     try {
-      const [estado, totalHistorico, totalMes, ultimos] = await Promise.all([
-        obtenerEstadoBd(),
-        obtenerReporte(null, null),
-        obtenerReporte(inicioMes, finMes),
-        listarViajes({
-          desde: null,
-          hasta: null,
-          texto: null,
-          limite: 3,
-          desplazamiento: 0,
-        }),
-      ])
+      const [estado, totalHistorico, totalMes, ultimos, config] =
+        await Promise.all([
+          obtenerEstadoBd(),
+          obtenerReporte(null, null),
+          obtenerReporte(inicioMes, finMes),
+          listarViajes({
+            desde: null,
+            hasta: null,
+            texto: null,
+            limite: 3,
+            desplazamiento: 0,
+          }),
+          obtenerConfiguracion(),
+        ])
       plataforma = estado
       historico = totalHistorico
       mes = totalMes
       recientes = ultimos
+      precioCombustible = config.precio_combustible_l
       error = ''
     } catch (e) {
       error = mensajeDe(e)
@@ -108,6 +114,10 @@
   })
 
   const sinViajes = $derived(historico !== null && historico.total.viajes === 0)
+
+  const faltaPrecio = $derived(
+    hayBackend && precioCombustible !== null && precioCombustible <= 0,
+  )
 </script>
 
 {#if !hayBackend}
@@ -115,6 +125,16 @@
     <strong>Vista previa sin backend.</strong>
     Las estadísticas se calculan en Rust. Abre la app con
     <code>npm run desktop:dev</code>.
+  </div>
+{/if}
+
+{#if faltaPrecio}
+  <div class="aviso-precio" role="alert">
+    <div>
+      <strong>Define el precio del combustible.</strong>
+      <p>Sin este valor no se puede calcular el costo de tus rutas. Configúralo para empezar.</p>
+    </div>
+    <button type="button" onclick={() => navegar('configuracion')}>Configurar</button>
   </div>
 {/if}
 
@@ -272,6 +292,58 @@
     font-size: 0.86rem;
     margin-bottom: 1.1rem;
     line-height: 1.45;
+  }
+
+  .aviso-precio {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    background: #fff8eb;
+    border: 1px solid #f5d9a8;
+    color: #7a4b06;
+    border-radius: 8px;
+    padding: 0.9rem 1rem;
+    margin-bottom: 1.1rem;
+    line-height: 1.45;
+  }
+
+  .aviso-precio strong {
+    font-size: 0.92rem;
+  }
+
+  .aviso-precio p {
+    margin: 0.15rem 0 0;
+    font-size: 0.84rem;
+    color: #8a5a12;
+  }
+
+  .aviso-precio button {
+    border: 0;
+    border-radius: 8px;
+    padding: 0.55rem 0.9rem;
+    background: #7a4b06;
+    color: #fff;
+    font-weight: 650;
+    font-size: 0.88rem;
+    cursor: pointer;
+    white-space: nowrap;
+    flex: 0 0 auto;
+  }
+
+  .aviso-precio button:hover {
+    background: #5f3a05;
+  }
+
+  @media (max-width: 560px) {
+    .aviso-precio {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .aviso-precio button {
+      align-self: flex-start;
+    }
   }
 
   .error {
