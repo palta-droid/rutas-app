@@ -424,8 +424,8 @@
   }
 
   .vehiculo-card.seleccionado {
-    border-color: #b9e0d8;
-    background: #fbfefd;
+    border-color: #b8d0ea;
+    background: #fbfcfe;
   }
 
   .vehiculo-card.inactivo {
@@ -519,7 +519,7 @@
   }
 
   tr.seleccionado {
-    background: #f5fbf9;
+    background: #f5f8fc;
   }
 
   tr.inactivo td {
@@ -689,11 +689,11 @@
   }
 
   .primario:hover:not(:disabled) {
-    background: #0b5f59;
+    background: #0f3a63;
   }
 
   .primario:disabled {
-    background: #b9c6c4;
+    background: #b3bec9;
     cursor: not-allowed;
   }
 
@@ -709,7 +709,7 @@
     font-size: 0.86rem;
     color: var(--acento);
     background: var(--acento-suave);
-    border: 1px solid #b9e0d8;
+    border: 1px solid #b8d0ea;
     border-radius: 8px;
     padding: 0.45rem 0.6rem;
     font-weight: 550;

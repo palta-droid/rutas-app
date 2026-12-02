@@ -328,8 +328,8 @@
   }
 
   .accion.principal:hover {
-    background: #0b5f59;
-    border-color: #0b5f59;
+    background: #0f3a63;
+    border-color: #0f3a63;
   }
 
   .accion-icono {
@@ -417,7 +417,7 @@
 
   .metrica.destacada {
     background: var(--acento-suave);
-    border-color: #c9e5df;
+    border-color: #c3d7ec;
   }
 
   .etiqueta {
@@ -480,7 +480,7 @@
   }
 
   .primario:hover {
-    background: #0b5f59;
+    background: #0f3a63;
   }
 
   .recientes {

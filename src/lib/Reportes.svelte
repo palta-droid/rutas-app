@@ -485,11 +485,11 @@
   }
 
   .primario:hover:not(:disabled) {
-    background: #0b5f59;
+    background: #0f3a63;
   }
 
   .primario:disabled {
-    background: #b9c6c4;
+    background: #b3bec9;
     cursor: not-allowed;
   }
 
@@ -511,7 +511,7 @@
 
   .metrica.destacada {
     background: var(--acento-suave);
-    border-color: #c9e5df;
+    border-color: #c3d7ec;
   }
 
   .metrica .etiqueta,
@@ -688,7 +688,7 @@
     font-size: 0.86rem;
     color: var(--acento);
     background: var(--acento-suave);
-    border: 1px solid #b9e0d8;
+    border: 1px solid #b8d0ea;
     border-radius: 8px;
     padding: 0.5rem 0.65rem;
     font-weight: 550;

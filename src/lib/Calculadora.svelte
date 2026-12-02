@@ -916,11 +916,11 @@
   }
 
   .primario:hover:not(:disabled) {
-    background: #0b5f59;
+    background: #0f3a63;
   }
 
   .primario:disabled {
-    background: #b9c6c4;
+    background: #b3bec9;
     cursor: not-allowed;
   }
 

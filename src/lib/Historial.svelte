@@ -490,8 +490,8 @@
   }
 
   .viaje-card.seleccionado {
-    border-color: #b9e0d8;
-    background: #fbfefd;
+    border-color: #b8d0ea;
+    background: #fbfcfe;
   }
 
   .viaje-card-cabecera {
@@ -610,7 +610,7 @@
   }
 
   tr.seleccionada {
-    background: #f5fbf9;
+    background: #f5f8fc;
   }
 
   .num {

@@ -195,7 +195,7 @@
   }
 
   .opcion:active {
-    background: #f5fbf9;
+    background: #f5f8fc;
   }
 
   .opcion-icono {
