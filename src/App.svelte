@@ -3,12 +3,14 @@
   import { get } from 'svelte/store'
   import { exit, onBackButtonPress } from '@tauri-apps/api/app'
   import { listen, type UnlistenFn } from '@tauri-apps/api/event'
-  import { enTauri, ping, sincronizarAhora, type Salud } from './lib/ipc'
+  import { enTauri, estadoBd, ping, sincronizarAhora, type Salud } from './lib/ipc'
   import { menuMovilAbierto } from './lib/menuMovil'
+  import { marcarOnboardingVisto, yaVioOnboarding } from './lib/onboarding'
   import Calculadora from './lib/Calculadora.svelte'
   import Configuracion from './lib/Configuracion.svelte'
   import Historial from './lib/Historial.svelte'
   import NavegacionMovil from './lib/NavegacionMovil.svelte'
+  import Onboarding from './lib/Onboarding.svelte'
   import Panel from './lib/Panel.svelte'
   import Reportes from './lib/Reportes.svelte'
   import Vehiculos from './lib/Vehiculos.svelte'
@@ -19,6 +21,7 @@
   let vista = $state<Vista>('panel')
   let estado = $state<Estado>('cargando')
   let salud = $state<Salud | null>(null)
+  let mostrarOnboarding = $state(false)
 
   // La versión la informa el backend; si aún no respondió usamos la del Cargo.
   const version = $derived(salud?.version ?? '0.3.6')
@@ -64,14 +67,27 @@
     vista = destino
   }
 
+  function cerrarOnboarding() {
+    marcarOnboardingVisto()
+    mostrarOnboarding = false
+  }
+
   onMount(async () => {
     if (!enTauri()) {
       estado = 'navegador'
+      // En el navegador solo decidimos por el flag local.
+      mostrarOnboarding = !yaVioOnboarding()
       return
     }
     try {
       salud = await ping()
       estado = 'ok'
+      // Mostramos el tutorial solo a quien todavía no lo vio y no tiene datos.
+      if (!yaVioOnboarding()) {
+        const bd = await estadoBd()
+        if (bd.viajes === 0) mostrarOnboarding = true
+        else marcarOnboardingVisto()
+      }
     } catch {
       estado = 'error'
     }
@@ -115,6 +131,10 @@
     let quitar: (() => Promise<void>) | undefined
 
     void onBackButtonPress(async ({ canGoBack }) => {
+      if (mostrarOnboarding) {
+        cerrarOnboarding()
+        return
+      }
       if (get(menuMovilAbierto)) {
         menuMovilAbierto.set(false)
         return
@@ -145,6 +165,10 @@
     }
   })
 </script>
+
+{#if mostrarOnboarding}
+  <Onboarding alTerminar={cerrarOnboarding} />
+{/if}
 
 <div class="shell">
   <aside class="sidebar">
