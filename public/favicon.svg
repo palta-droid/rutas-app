@@ -1,6 +1,63 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <rect width="512" height="512" rx="112" fill="#0f766e"/>
-  <path d="M150 392C150 300 250 300 250 224c0-56 40-80 92-80" fill="none" stroke="#ffffff" stroke-width="34" stroke-linecap="round"/>
-  <circle cx="150" cy="392" r="30" fill="#ffffff"/>
-  <circle cx="342" cy="144" r="30" fill="#fbbf24"/>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2b6cb0"/>
+      <stop offset="0.55" stop-color="#194d80"/>
+      <stop offset="1" stop-color="#0f3a63"/>
+    </linearGradient>
+    <style>
+      .stroke {
+        fill: none;
+        stroke: #ffffff;
+        stroke-width: 8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .pin-text {
+        font-family: 'DejaVu Sans', 'Segoe UI', Arial, sans-serif;
+        font-weight: bold;
+        font-size: 24px;
+        fill: #ffffff;
+        text-anchor: middle;
+      }
+      .money-text {
+        font-family: 'DejaVu Sans', 'Segoe UI', Arial, sans-serif;
+        font-weight: bold;
+        font-size: 38px;
+        fill: #ffffff;
+        text-anchor: middle;
+      }
+    </style>
+  </defs>
+
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+
+  <g transform="translate(-247.2, -53.6) scale(1.6)">
+    <!-- Pin de salida (A) -->
+    <path class="stroke" d="M 300 135 C 300 135 272 98 272 78 A 28 28 0 1 1 328 78 C 328 98 300 135 300 135 Z"/>
+    <text x="300" y="87" class="pin-text">A</text>
+
+    <!-- Tramo principal -->
+    <path class="stroke" d="M 278 138 C 258 138 258 158 278 158 L 325 158 C 378 158 378 242 325 242"/>
+
+    <!-- Desvío izquierdo -->
+    <path class="stroke" d="M 250 158 L 236 158 C 228 158 225 163 225 172 L 225 262"/>
+
+    <!-- Ruta intermedia -->
+    <path class="stroke" d="M 295 202 C 250 202 225 240 225 290 L 225 322 A 15 15 0 0 0 255 322 L 255 288 C 255 262 265 250 275 245"/>
+
+    <!-- Tramo superior derecho -->
+    <path class="stroke" d="M 255 205 L 255 182 L 315 182 C 338 182 338 205 330 215"/>
+
+    <!-- Bajada hacia destino -->
+    <path class="stroke" d="M 312 282 L 342 325 C 350 335 362 337 372 332"/>
+
+    <!-- Círculo de costo -->
+    <circle class="stroke" cx="295" cy="242" r="32"/>
+    <text x="295" y="255" class="money-text">$</text>
+
+    <!-- Pin de destino (B) -->
+    <path class="stroke" d="M 378 325 C 378 325 352 292 352 274 A 26 26 0 1 1 404 274 C 404 292 378 325 378 325 Z"/>
+    <text x="378" y="283" class="pin-text">B</text>
+  </g>
 </svg>

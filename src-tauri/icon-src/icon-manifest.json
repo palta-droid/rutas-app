@@ -1,0 +1,5 @@
+{
+  "default": "icon-default.svg",
+  "android_bg": "icon-bg.svg",
+  "android_fg": "logo-app-fg.svg"
+}

@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <style>
+      .stroke {
+        fill: none;
+        stroke: #ffffff;
+        stroke-width: 8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .pin-text {
+        font-family: 'DejaVu Sans', 'Segoe UI', Arial, sans-serif;
+        font-weight: bold;
+        font-size: 24px;
+        fill: #ffffff;
+        text-anchor: middle;
+      }
+      .money-text {
+        font-family: 'DejaVu Sans', 'Segoe UI', Arial, sans-serif;
+        font-weight: bold;
+        font-size: 38px;
+        fill: #ffffff;
+        text-anchor: middle;
+      }
+    </style>
+  </defs>
+
+  <g transform="translate(-121.4, 23.8) scale(1.2)">
+    <path class="stroke" d="M 300 135 C 300 135 272 98 272 78 A 28 28 0 1 1 328 78 C 328 98 300 135 300 135 Z"/>
+    <text x="300" y="87" class="pin-text">A</text>
+
+    <path class="stroke" d="M 278 138 C 258 138 258 158 278 158 L 325 158 C 378 158 378 242 325 242"/>
+
+    <path class="stroke" d="M 250 158 L 236 158 C 228 158 225 163 225 172 L 225 262"/>
+
+    <path class="stroke" d="M 295 202 C 250 202 225 240 225 290 L 225 322 A 15 15 0 0 0 255 322 L 255 288 C 255 262 265 250 275 245"/>
+
+    <path class="stroke" d="M 255 205 L 255 182 L 315 182 C 338 182 338 205 330 215"/>
+
+    <path class="stroke" d="M 312 282 L 342 325 C 350 335 362 337 372 332"/>
+
+    <circle class="stroke" cx="295" cy="242" r="32"/>
+    <text x="295" y="255" class="money-text">$</text>
+
+    <path class="stroke" d="M 378 325 C 378 325 352 292 352 274 A 26 26 0 1 1 404 274 C 404 292 378 325 378 325 Z"/>
+    <text x="378" y="283" class="pin-text">B</text>
+  </g>
+</svg>
