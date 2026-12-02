@@ -24,7 +24,7 @@
   let mostrarOnboarding = $state(false)
 
   // La versión la informa el backend; si aún no respondió usamos la del Cargo.
-  const version = $derived(salud?.version ?? '0.3.6')
+  const version = $derived(salud?.version ?? '0.3.7')
 
   const secciones = [
     { id: 'panel', nombre: 'Inicio', icono: '◧' },
