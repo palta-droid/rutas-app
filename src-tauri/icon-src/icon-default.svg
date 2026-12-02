@@ -32,7 +32,7 @@
 
   <rect width="512" height="512" fill="url(#bg)"/>
 
-  <g transform="translate(-247.2, -53.6) scale(1.6)">
+  <g transform="translate(-121.4, 23.8) scale(1.2)">
     <path class="stroke" d="M 300 135 C 300 135 272 98 272 78 A 28 28 0 1 1 328 78 C 328 98 300 135 300 135 Z"/>
     <text x="300" y="87" class="pin-text">A</text>
 
